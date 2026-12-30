@@ -3,7 +3,7 @@
 Maintainer: **blackridder22**  
 Public privacy contact: **[br22.dev@gmail.com](mailto:br22.dev@gmail.com)**  
 Country of operation: **United States**  
-Effective date: **December 29, 2026**
+Effective date: **December 30, 2026**
 
 This notice describes the official MoviBox desktop application and feedback submitted to its maintainers. It does not cover independently operated forks or the separate services you choose to connect.
 
@@ -55,7 +55,7 @@ See [Tally's privacy policy](https://tally.so/help/privacy-policy) and [Airtable
 
 MoviBox keeps diagnostic events locally for troubleshooting. Copying or exporting a diagnostic report is an explicit action; exporting alone does not send it to the maintainers. Review a report before sharing it. Redaction is not a guarantee that every free-text error message or file name is free of personal information.
 
-Builds configured with a signed update feed can check it at startup and periodically when automatic checking is enabled, or when you request a check. The update host receives ordinary request metadata and information needed to select an update. This build currently has no update feed configured. Installing an update requires a separate action in the app.
+Builds configured with a signed update feed check it when MoviBox starts and once a day while automatic checking is enabled, or when you request a check. Release builds read the feed and download updates from the project's releases on GitHub, which receives ordinary request metadata and information needed to select an update; nothing about your library or accounts is sent. A local build has no update feed configured. A newer version is installed by itself while "Install automatically" is on; with it off, installing requires a separate action in the app.
 
 The reviewed MoviBox interface does not include an automatic analytics or crash-report upload service. This is not a claim that connected providers, image hosts, GitHub, Tally, or Airtable make no logs of their own.
 
