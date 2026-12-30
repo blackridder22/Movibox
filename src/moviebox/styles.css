@@ -83,7 +83,38 @@
 }
 * {
   box-sizing: border-box;
+}
+/*
+ * A scroller keeps a scroll that reaches its end, so what is behind it never moves or bounces.
+ * The scrollers are named here. Set on every element, the rule also makes a clipped box (a rounded
+ * poster) and a sideways row keep the scroll, and Chromium 144 and later then cannot scroll the
+ * page from them. Add a new scroller to the list that matches its direction.
+ */
+html,
+body,
+textarea,
+.page,
+.main:has(> .season-summary),
+.sidebar,
+.drawer,
+.popover,
+.choice-menu,
+.inspector-scroll,
+.settings-nav,
+.settings-content,
+.title-picker,
+.license-text,
+.palette-list,
+.notification-list,
+.launch-scroll {
   overscroll-behavior: none;
+}
+/* A sideways row keeps a sideways scroll and passes an up-and-down one to the page. */
+.tabs,
+.shelf-row,
+.phone-rail,
+.series-page .section-bar > .segmented {
+  overscroll-behavior-x: none;
 }
 body {
   margin: 0;
