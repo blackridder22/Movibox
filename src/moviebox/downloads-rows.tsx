@@ -174,7 +174,8 @@ export function BundleGroup({
               {bundle.title} · Season {bundle.season}
             </strong>
             <small>
-              {saved}/{jobs.length} files saved · {bundle.sourceCount} sources
+              {saved}/{jobs.length} files saved · {bundle.sourceCount}{" "}
+              {bundle.sourceCount === 1 ? "source" : "sources"}
               {missing
                 ? ` · ${missing} ${missing === 1 ? "episode" : "episodes"} not included`
                 : ""}
