@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { native } from "./backend";
+import { worded } from "./device";
 import { Presence } from "./motion";
 import { healthLine, type SourceHealth } from "./source-setup";
 import { notify, runBackend, useSlice } from "./store";
@@ -60,14 +61,17 @@ export function IndexerDialog({ onClose, onDone }: { onClose: () => void; onDone
         </Field>
         <Field
           label="Torznab address"
-          hint="For example http://localhost:9696/1/api. The API key goes in the field below, not in the address."
+          hint={worded(
+            "For example http://localhost:9696/1/api. The API key goes in the field below, not in the address.",
+            "For example http://192.168.1.20:9696/1/api, with the address of the computer Prowlarr or Jackett runs on. The API key goes in the field below, not in the address.",
+          )}
         >
           <Input
             value={url}
             autoComplete="off"
             spellCheck={false}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="http://localhost:9696/1/api"
+            placeholder={worded("http://localhost:9696/1/api", "http://192.168.1.20:9696/1/api")}
           />
         </Field>
         <Field

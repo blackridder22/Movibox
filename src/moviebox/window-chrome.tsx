@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Maximize2, Minimize2, Minus, X } from "./icons";
 import { useEffect, useRef, useState } from "react";
-import { native } from "./backend";
+import { windowed } from "./device";
 import { IconButton } from "./ui";
 
 export function WindowChrome() {
@@ -10,7 +10,7 @@ export function WindowChrome() {
   const busy = useRef(false);
 
   useEffect(() => {
-    if (!native) return;
+    if (!windowed) return;
     const window = getCurrentWindow();
     let disposed = false;
     const unlisteners: (() => void)[] = [];
@@ -36,7 +36,7 @@ export function WindowChrome() {
     };
   }, []);
 
-  if (!native) return null;
+  if (!windowed) return null;
 
   const run = async (action: "minimize" | "fullscreen" | "close") => {
     if (busy.current) return;

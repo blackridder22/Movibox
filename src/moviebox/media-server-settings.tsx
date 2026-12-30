@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import { backend, native, openExternal } from "./backend";
+import { worded } from "./device";
 import { ExternalLink, Plus, RefreshCw } from "./icons";
 import {
   addressError,
@@ -185,9 +186,16 @@ export function MediaServerSettings() {
           />
         </SettingRow>
       )}
-      <Banner title="Your server must already use this folder">
-        MoviBox only asks for a scan. Add your MoviBox library folder to a Plex or Jellyfin library
-        first, or new files will not appear there.
+      <Banner
+        title={worded(
+          "Your server must already use this folder",
+          "Your server cannot see this phone’s videos",
+        )}
+      >
+        {worded(
+          "MoviBox only asks for a scan. Add your MoviBox library folder to a Plex or Jellyfin library first, or new files will not appear there.",
+          "MoviBox only asks for a scan. It saves videos on this phone, where your server cannot read them, so a scan does not add them.",
+        )}
       </Banner>
       <p className="muted">
         MoviBox works with Plex and Jellyfin but is not affiliated with or endorsed by them.
@@ -239,6 +247,8 @@ function ConnectServer({
   onClose: () => void;
 }) {
   const server = mediaServer(kind);
+  // On a phone, localhost is the phone itself and never the server.
+  const example = worded(server.address, server.address.replace("localhost", "192.168.1.20"));
   const [url, setUrl] = useState(address);
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
@@ -292,14 +302,17 @@ function ConnectServer({
       <div className="stack">
         <Field
           label="Server address"
-          hint={`For example ${server.address} when ${server.name} runs on this computer. Use https if the server is outside your own network.`}
+          hint={worded(
+            `For example ${server.address} when ${server.name} runs on this computer. Use https if the server is outside your own network.`,
+            `For example ${example}, with the address of the computer ${server.name} runs on. Use https if the server is outside your own network.`,
+          )}
           error={addressError(url)}
         >
           <Input
             inputMode="url"
             autoComplete="off"
             spellCheck={false}
-            placeholder={server.address}
+            placeholder={example}
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />

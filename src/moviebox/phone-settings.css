@@ -1,0 +1,226 @@
+/* Settings on the phone: the list of sections, and the rows and cards of one section. */
+@media (max-width: 959.98px) {
+  .phone-settings-list > nav {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 22px;
+  }
+  .phone-settings-list .group-label {
+    margin: 0 0 10px;
+  }
+  .stage-search {
+    width: 100%;
+    height: 44px;
+    padding: 0 4px 0 14px;
+    border-radius: 12px;
+  }
+  .phone-link-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 52px;
+    padding: 0 12px;
+    border-radius: 12px;
+    color: var(--phone-strong);
+    font-size: 15px;
+    font-weight: 550;
+    text-decoration: none;
+  }
+  .phone-link-row + .phone-link-row {
+    border-radius: 0;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--phone-strong) 6%, transparent);
+  }
+  .phone-link-row:focus-visible {
+    border-radius: 12px;
+    outline-offset: -2px;
+  }
+  .phone-link-row > span {
+    flex: 1;
+    min-width: 0;
+  }
+  .phone-link-row > svg {
+    color: var(--muted);
+  }
+
+  .settings-page {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .settings-content,
+  .settings-content.settings-content-compact {
+    flex: none;
+    max-width: none;
+    padding: 0;
+    overflow: visible;
+    gap: 16px;
+    scrollbar-gutter: auto;
+  }
+  .settings-intro h2 {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 30px;
+  }
+  /* Rows that follow each other share one card. */
+  .setting-row,
+  :root[data-density="Comfortable"] .setting-row {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    padding-block: 14px;
+  }
+  .setting-row p {
+    max-width: none;
+    font-size: 13px;
+  }
+  .setting-row strong {
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+  .setting-copy {
+    flex: 1 1 180px;
+  }
+  .setting-control {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .setting-control:has(> .choice, > .input, > .tabs, > .folder-choice, > .accent-choice) {
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .setting-control > :is(.tabs, .folder-choice) {
+    flex: 1;
+    min-width: 0;
+  }
+  .setting-control > .folder-choice > .button {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+  :is(.settings-content, .settings-content > .stack, .notification-group, .notification-test)
+    > .setting-row {
+    padding: 14px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--phone-card);
+  }
+  :is(.settings-content, .settings-content > .stack, .notification-group, .notification-test)
+    > .setting-row:has(+ .setting-row) {
+    border-bottom-right-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+  :is(.settings-content, .settings-content > .stack, .notification-group, .notification-test)
+    > .setting-row
+    + .setting-row {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--phone-strong) 7%, transparent);
+  }
+  .settings-content > .stack {
+    gap: 16px;
+  }
+  :is(.settings-content, .settings-content > .stack) > .setting-row + .setting-row {
+    margin-top: -16px;
+  }
+  .settings-card,
+  .source-cards .settings-card {
+    padding: 16px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--phone-card);
+    box-shadow: inset 0 0 0 1px var(--phone-line);
+  }
+  .source-card-footer {
+    flex-wrap: nowrap;
+  }
+  .source-card-footer > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .source-card-footer > .action-group {
+    flex: none;
+  }
+  /* With labelled keys in it, the text takes its own line. */
+  .source-card-footer:has(> .action-group > .button:not(.icon-button)) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .source-card-footer:has(> .action-group > .button:not(.icon-button)) > :first-child {
+    flex: 1 0 100%;
+  }
+  .source-card-footer:has(> .action-group > .button:not(.icon-button)) > .action-group {
+    flex: 1;
+  }
+  .source-card-footer > .action-group > .switch:last-of-type {
+    margin-left: auto;
+  }
+  /* The state goes under the name, which would otherwise be left half the width. */
+  .source-cards .settings-card > .row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .source-cards .settings-card > .row > .spacer {
+    flex: 1 0 100%;
+  }
+  .source-cards .settings-card > .row strong {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .tmdb-attribution {
+    position: relative;
+  }
+  .tmdb-attribution::before {
+    content: "";
+    position: absolute;
+    inset: -12px 0;
+  }
+  .settings-card .spacer {
+    min-width: 0;
+  }
+  :is(.settings-content, .settings-content > .stack) > .action-group {
+    justify-content: flex-start;
+    padding-top: 0;
+  }
+  :is(.settings-content, .settings-content > .stack) > .action-group > .button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+  :is(.settings-content, .settings-content > .stack) > .button {
+    min-height: 44px;
+  }
+  .health-list > div {
+    font-size: 14px;
+  }
+  .health-list dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .notification-group > h3 {
+    margin-bottom: 10px;
+    color: var(--phone-strong);
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 22px;
+    text-transform: none;
+  }
+  .accent-choice {
+    gap: 14px;
+  }
+  .accent-swatch {
+    position: relative;
+    width: 32px;
+    height: 32px;
+  }
+  .accent-swatch::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+  .accent-custom {
+    height: 44px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+}

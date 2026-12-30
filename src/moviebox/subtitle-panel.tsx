@@ -1,6 +1,7 @@
 import "./subtitles.css";
 import { useEffect, useState } from "react";
 import { backend, native } from "./backend";
+import { handheld, worded } from "./device";
 import { Check, RefreshCw, Trash2, Upload } from "./icons";
 import { navigate } from "./routing";
 import { refreshBackend, useSlice } from "./store";
@@ -35,7 +36,11 @@ function savedNote(name: string, saved: Saved, loose: boolean, imported = false)
     tone: "success",
     text: [
       `${name} subtitle ${imported ? "imported" : "saved"} beside the video as ${saved.file}.`,
-      saved.replaced && "The one it replaces is in the Trash.",
+      saved.replaced &&
+        worded(
+          "The one it replaces is in the Trash.",
+          "The one it replaces was deleted from this phone.",
+        ),
       saved.convertedFrom && `Converted from ${saved.convertedFrom} so every player can read it.`,
       loose && "It was not made for this exact file, so check the timing in your player.",
     ]
@@ -159,7 +164,10 @@ export function SubtitlePanel({
         await backend("subtitles.remove", { target: "job", id, language: result.language });
         return {
           tone: "success",
-          text: `${result.name} subtitle moved to the Trash. MoviBox will not fetch another one for this video unless you choose one here.`,
+          text: worded(
+            `${result.name} subtitle moved to the Trash. MoviBox will not fetch another one for this video unless you choose one here.`,
+            `${result.name} subtitle deleted from this phone. MoviBox will not fetch another one for this video unless you choose one here.`,
+          ),
         };
       },
       () => setSearch((shown) => shown && demoRemove(shown, result.language)),
@@ -173,7 +181,10 @@ export function SubtitlePanel({
         const chosen = await open({
           multiple: false,
           directory: false,
-          filters: [{ name: "Subtitles", extensions: ["srt", "vtt", "ass", "ssa", "zip"] }],
+          // Android would gray out the subtitle types it does not know.
+          filters: handheld
+            ? undefined
+            : [{ name: "Subtitles", extensions: ["srt", "vtt", "ass", "ssa", "zip"] }],
         });
         if (typeof chosen !== "string") return { tone: "info", text: "No file was chosen." };
         return savedNote(
@@ -288,7 +299,13 @@ export function SubtitlePanel({
         )}
         {noSource && (
           <Banner tone="warning" title="No subtitle source is connected">
-            <p>{noSource.message} You can still import a subtitle file from this computer below.</p>
+            <p>
+              {noSource.message}{" "}
+              {worded(
+                "You can still import a subtitle file from this computer below.",
+                "You can still import a subtitle file from this phone below.",
+              )}
+            </p>
             <ActionGroup align="start">
               <Button
                 onClick={() => {
@@ -411,7 +428,10 @@ function LanguageResult({
         {removing ? (
           <ActionGroup align="start">
             <span className="muted">
-              Move it to the Trash and stop fetching {name} subtitles for this video?
+              {worded(
+                `Move it to the Trash and stop fetching ${name} subtitles for this video?`,
+                `Delete it from this phone and stop fetching ${name} subtitles for this video? It cannot be brought back.`,
+              )}
             </span>
             <Button
               disabled={locked}
@@ -419,7 +439,7 @@ function LanguageResult({
               onClick={onRemove}
             >
               <Trash2 size={14} />
-              Move to Trash
+              {worded("Move to Trash", "Delete")}
             </Button>
             <Button variant="ghost" disabled={locked} onClick={() => onAskRemove(false)}>
               Keep it
@@ -433,7 +453,10 @@ function LanguageResult({
                 busy={!!next && busy === next.id}
                 title={
                   next
-                    ? "Saves the next best subtitle; this one goes to the Trash"
+                    ? worded(
+                        "Saves the next best subtitle; this one goes to the Trash",
+                        "Saves the next best subtitle; this one is deleted from this phone",
+                      )
                     : "There is no other subtitle to try"
                 }
                 onClick={() => next && onUse(next)}

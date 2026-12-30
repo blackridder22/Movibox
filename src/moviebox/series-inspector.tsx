@@ -1,4 +1,5 @@
 import { native } from "./backend";
+import { handheld } from "./device";
 import { ChevronRight, Download, Monitor } from "./icons";
 import { countLabel } from "./library-files";
 import { navigate } from "./routing";
@@ -119,7 +120,7 @@ export function SeriesInspector({
                 : `${(chosen.length * previewEpisodeSize).toFixed(1)} GB`}
             </span>
           </div>
-          <FolderChoice value={destination} onChange={onDestination} />
+          {!handheld && <FolderChoice value={destination} onChange={onDestination} />}
           <KeyRow
             icon={<Monitor size={16} />}
             trailing={<ChevronRight size={14} />}

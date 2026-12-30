@@ -1,0 +1,732 @@
+/*
+ * The phone's shared controls and surfaces: keys, fields, menus, sheets, full-screen details,
+ * toasts, the notification list and search. Keys are drawn 40 px high and fields 44; anything
+ * drawn smaller gets the rest of its 44 px tap area from a `::before` that reaches past its edge.
+ */
+@media (max-width: 959.98px) {
+  /* Keys */
+  .button {
+    position: relative;
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+  .button::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+  }
+  .button.ghost {
+    font-weight: 550;
+  }
+  .button-lg {
+    min-height: 48px;
+    padding-inline: 18px;
+    border-radius: 14px;
+    font-size: 15px;
+  }
+  .icon-button,
+  .list-row-actions .icon-button,
+  .stage-search .icon-button,
+  .source-card-footer .icon-button {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    border-radius: 12px;
+  }
+  .action-group {
+    flex-wrap: wrap;
+  }
+  .button > kbd,
+  .key-ink {
+    display: none;
+  }
+
+  .phone-back {
+    flex: none;
+    gap: 6px;
+    height: 40px;
+    padding: 0 15px 0 11px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .phone-back::before,
+  .phone-text-key::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+  }
+  .phone-text-key {
+    position: relative;
+    height: 40px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--primary-ink);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  /* Fields. 16 px text keeps the web view from zooming in on a focused field. */
+  .input,
+  .choice {
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 16px;
+  }
+  .choice {
+    font-size: 15px;
+  }
+  .field {
+    font-size: 13px;
+  }
+  .field small,
+  .form-hint {
+    font-size: 12.5px;
+    line-height: 18px;
+  }
+  .field-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .folder-choice .choice,
+  .folder-choice:not(.folder-action) .folder-trigger,
+  .drawer .folder-choice {
+    height: 44px;
+  }
+  .folder-trigger > .folder-path,
+  .folder-choice .choice > span {
+    font-size: 15px;
+  }
+  .drawer .folder-choice .choice::after {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .modal .folder-choice:not(.folder-action) {
+    padding: 0 14px;
+    border-radius: 12px;
+    background: var(--field);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+  .switch {
+    position: relative;
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+  }
+  .switch-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  .switch[data-checked] .switch-thumb {
+    transform: translateX(20px);
+  }
+  .switch::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+  .checkbox {
+    position: relative;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+  }
+  .checkbox::before {
+    content: "";
+    position: absolute;
+    inset: -12px;
+  }
+  .checkbox svg {
+    width: 15px;
+    height: 15px;
+  }
+  label.row:has(> .checkbox) {
+    min-height: 44px;
+  }
+  .chip,
+  .choice.chip {
+    position: relative;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 13.5px;
+  }
+  .chip::before {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  /* Segmented: 36 px high, 30 for an item. */
+  .tabs.segmented {
+    gap: 2px;
+    height: 36px;
+    min-height: 36px;
+    max-width: none;
+    padding: 3px;
+    /* Not a scroller: the tap areas below reach past its edge. */
+    overflow: visible;
+    border-radius: 12px;
+    background: var(--phone-track);
+    box-shadow: inset 0 0 0 1px var(--phone-line);
+  }
+  .tabs.segmented > button {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 42px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 8px;
+    border-radius: 9px;
+    color: color-mix(in srgb, var(--phone-strong) 60%, transparent);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .tabs.segmented > button::before {
+    content: "";
+    position: absolute;
+    inset: -7px -1px;
+  }
+  .tabs.segmented > button.selected {
+    background: var(--phone-cap);
+    box-shadow: var(--phone-cap-shadow);
+    color: var(--phone-strong);
+    font-weight: 600;
+  }
+
+  /* A choice with more items than fit scrolls. Its box is 44 px high so the tap areas are not cut
+     off, and only the middle 36 are drawn. */
+  :is(.downloads-page, .history-page) > .stage-bar > .tabs,
+  .check-bar > .tabs {
+    height: 44px;
+    max-width: 100%;
+    padding: 4px 0;
+    overflow-x: auto;
+    border-radius: 16px;
+    background-clip: content-box;
+    box-shadow: none;
+    scrollbar-width: none;
+  }
+  :is(.downloads-page, .history-page) > .stage-bar > .tabs > button,
+  .check-bar > .tabs > button {
+    flex: 1 0 auto;
+    margin-block: 3px;
+  }
+  :is(.downloads-page, .history-page) > .stage-bar > .tabs > button:first-child,
+  .check-bar > .tabs > button:first-child {
+    margin-left: 3px;
+  }
+  :is(.downloads-page, .history-page) > .stage-bar > .tabs > button:last-child,
+  .check-bar > .tabs > button:last-child {
+    margin-right: 3px;
+  }
+
+  /* Grouped lists */
+  .phone-list {
+    padding: 4px;
+    border-radius: 16px;
+    background: var(--phone-card);
+    box-shadow: inset 0 0 0 1px var(--phone-line);
+  }
+
+  /* The bar that takes the dock's place */
+  .phone-bar {
+    position: fixed;
+    right: var(--phone-edge);
+    bottom: var(--phone-inset-bottom);
+    left: var(--phone-edge);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 560px;
+    height: 64px;
+    margin-inline: auto;
+    padding: 8px;
+    border-radius: 32px;
+  }
+  .phone-bar > .phone-cap {
+    height: 48px;
+    border-radius: 24px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .phone-bar > .phone-bar-main {
+    flex: 1;
+    min-width: 0;
+    padding: 0 12px;
+    font-weight: 650;
+  }
+  .phone-bar-main > span {
+    padding: 3px 7px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--on-primary) 15%, transparent);
+    font: 600 11.5px/14px var(--font-mono);
+    letter-spacing: 0;
+  }
+  .phone-bar > .phone-bar-monitor {
+    flex: none;
+    padding: 0 16px 0 13px;
+  }
+  .phone-bar-monitor.monitored > svg {
+    color: var(--primary-ink);
+  }
+  .phone-bar > .phone-bar-side {
+    flex: none;
+    padding: 0 18px;
+  }
+  .phone-bar > .phone-cap:disabled {
+    opacity: 0.45;
+  }
+
+  /* Menus */
+  .choice-menu {
+    min-width: 220px;
+    max-width: calc(100vw - 24px);
+    max-height: min(var(--available-height), 440px);
+    padding: 6px;
+    border-radius: 16px;
+  }
+  .menu-item {
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 11px;
+    font-size: 15px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+  .popover {
+    width: calc(100vw - 24px);
+    max-width: 420px;
+    border-radius: 18px;
+  }
+  .popover-title {
+    font-size: 17px;
+    font-weight: 650;
+    line-height: 22px;
+  }
+
+  /* Dialogs come up from the bottom edge and scroll inside. */
+  .modal-viewport {
+    place-items: end center;
+    padding: calc(var(--phone-inset-top) + 12px) 0 0;
+  }
+  .modal,
+  .modal.wide,
+  .modal.modal-policy,
+  .modal.modal-feedback,
+  .modal.wide:has(.subtitle-panel) {
+    width: 100%;
+    max-width: 640px;
+    max-height: calc(100dvh - var(--phone-inset-top) - 12px);
+    padding: 16px var(--phone-gutter) calc(var(--phone-inset-bottom) + 8px);
+    gap: 16px;
+    border-width: 1px 0 0;
+    border-radius: 24px 24px 0 0;
+  }
+  .modal.modal-feedback {
+    height: calc(100dvh - var(--phone-inset-top) - 12px);
+  }
+  .modal[data-starting-style],
+  .modal[data-ending-style] {
+    transform: translateY(32px);
+  }
+  .modal-header {
+    gap: 12px;
+  }
+  .modal-header > div {
+    min-width: 0;
+    padding-top: 8px;
+  }
+  .modal-header h2 {
+    font-size: 19px;
+    font-weight: 650;
+    line-height: 24px;
+    overflow-wrap: anywhere;
+  }
+  .modal-header p {
+    font-size: 14px;
+  }
+  .modal-header > .icon-button {
+    margin-right: -6px;
+    background: var(--field);
+  }
+  .modal-form .modal-body {
+    padding-inline-end: 0;
+    scrollbar-gutter: auto;
+  }
+  .modal-footer {
+    padding-top: 0;
+  }
+  .modal-footer > .button,
+  .modal .action-group-end:last-child:has(> .primary) > .button {
+    flex: 1 1 0;
+    min-width: min-content;
+    min-height: 48px;
+    border-radius: 14px;
+    font-size: 15px;
+  }
+  .modal .title-picker {
+    max-height: none;
+  }
+
+  /* Details fill the screen; their actions float over the end of the content. */
+  .main > .drawer {
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    border-radius: 0;
+    background: var(--phone-ground);
+    color: var(--phone-text);
+    font-size: 14px;
+  }
+  .drawer .inspector-art-frame {
+    height: calc(244px + var(--phone-inset-top));
+    border-radius: 0;
+  }
+  .drawer .inspector-art::after {
+    height: 170px;
+    background: linear-gradient(transparent, var(--phone-ground));
+  }
+  .drawer .inspector-title {
+    inset: auto var(--phone-gutter) 6px;
+  }
+  .drawer .inspector-title-text h2 {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--phone-strong);
+    font-size: 26px;
+    line-height: 30px;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .drawer .inspector-title-text p {
+    color: color-mix(in srgb, var(--phone-strong) 70%, transparent);
+    font-size: 13.5px;
+  }
+  .drawer .inspector-art-actions {
+    top: calc(var(--phone-inset-top) + 2px);
+    right: var(--phone-edge);
+  }
+  .drawer .glass-button > svg {
+    width: 18px;
+    height: 18px;
+  }
+  .drawer .inspector-head {
+    height: auto;
+    min-height: 44px;
+    margin: var(--phone-inset-top) var(--phone-edge) 0 var(--phone-gutter);
+    padding: 0;
+  }
+  .drawer .inspector-head h2 {
+    font-size: 19px;
+    line-height: 24px;
+  }
+  .drawer > .drawer-header,
+  .inspector > .drawer-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: auto;
+    min-height: 44px;
+    padding: var(--phone-inset-top) var(--phone-edge) 8px var(--phone-gutter);
+    background: var(--phone-ground);
+  }
+  .drawer > .drawer-header h2,
+  .drawer > .drawer-header > div > span {
+    color: var(--phone-strong);
+    font-size: 19px;
+    font-weight: 650;
+    line-height: 24px;
+  }
+  .drawer .drawer-content,
+  .drawer .drawer-content.inspector-body {
+    gap: 16px;
+    padding: 12px var(--phone-gutter) calc(var(--phone-inset-bottom) + 12px);
+  }
+  .drawer:has(> .inspector-foot) .drawer-content.inspector-body {
+    padding-bottom: calc(var(--phone-inset-bottom) + 64px + 20px);
+  }
+  .inspector-foot {
+    position: absolute;
+    right: var(--phone-edge);
+    bottom: var(--phone-inset-bottom);
+    left: var(--phone-edge);
+    z-index: 3;
+    align-items: center;
+    max-width: 560px;
+    height: 64px;
+    margin-inline: auto;
+    padding: 8px;
+    border-radius: 32px;
+    background: var(--phone-glass);
+    box-shadow: var(--phone-glass-shadow);
+    backdrop-filter: blur(20px) saturate(1.6);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  }
+  .inspector-foot > :is(.button-lg, .icon-button) {
+    height: 48px;
+    min-height: 48px;
+    border-radius: 24px;
+  }
+  .inspector-foot > .button-lg {
+    min-width: 0;
+    padding-inline: 12px;
+  }
+  .inspector-foot > .icon-button {
+    flex: none;
+    width: 48px;
+  }
+
+  /* Pieces of an inspector */
+  .picker-row > span {
+    font-size: 14.5px;
+  }
+  .picker-row small {
+    font-size: 12.5px;
+  }
+  .scope-option b {
+    font-size: 14.5px;
+  }
+  .scope-option small {
+    font-size: 12.5px;
+  }
+  .section-head {
+    margin-top: 8px;
+    color: var(--phone-strong);
+    font-size: 17px;
+    font-weight: 650;
+    line-height: 22px;
+    letter-spacing: -0.02em;
+  }
+  .section-head > span {
+    color: var(--muted);
+    font: 500 11px/16px var(--font-mono);
+    letter-spacing: 0;
+  }
+  .section-head > button {
+    position: relative;
+    color: var(--primary-ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .section-head > button::before {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
+  }
+  .drawer-content strong {
+    font-size: 14px;
+  }
+  .facts > div {
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: var(--phone-card);
+    box-shadow: inset 0 0 0 1px var(--phone-line);
+  }
+  .facts span {
+    font-size: 12px;
+  }
+  .facts b {
+    font-size: 15px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .credits {
+    gap: 10px;
+    font-size: 13.5px;
+  }
+  .credits dt {
+    width: 84px;
+  }
+  .credits dd {
+    line-height: 20px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .key-row {
+    height: 48px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+  .option {
+    min-height: 52px;
+    font-size: 14px;
+  }
+  .pick-list > div {
+    height: 40px;
+    font-size: 13.5px;
+  }
+  .info-card {
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--phone-card);
+    box-shadow: inset 0 0 0 1px var(--phone-line);
+  }
+  .info-card.error > span,
+  .activity {
+    font-size: 13.5px;
+    line-height: 19px;
+  }
+  .banner {
+    padding: 13px 14px;
+    border-radius: 14px;
+    font-size: 13px;
+    line-height: 19px;
+  }
+  .banner strong {
+    font-size: 14px;
+  }
+  summary {
+    min-height: 44px;
+    align-content: center;
+  }
+
+  /* Toasts */
+  .notices {
+    right: var(--phone-edge);
+    left: var(--phone-edge);
+    align-items: center;
+  }
+  .toast {
+    width: 100%;
+    max-width: 480px;
+    padding: 6px 6px 6px 14px;
+    border-radius: 16px;
+    font-size: 14px;
+    line-height: 19px;
+  }
+  .toast > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* The notification list hangs under the bell, as wide as the screen allows. */
+  .popover.notification-panel {
+    width: calc(100vw - 24px);
+    max-width: 420px;
+    max-height: min(640px, var(--available-height));
+  }
+  .notification-item {
+    grid-template-columns: 36px minmax(0, 1fr) 8px;
+    gap: 12px;
+    min-height: 56px;
+    padding: 12px;
+    border-radius: 12px;
+  }
+  .notification-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+  }
+  .notification-copy strong {
+    font-size: 14.5px;
+    line-height: 19px;
+  }
+  .notification-body,
+  .notification-empty p {
+    font-size: 13px;
+  }
+  .notification-panel-foot a {
+    position: relative;
+    font-size: 14px;
+  }
+  .notification-panel-foot a::before {
+    content: "";
+    position: absolute;
+    inset: -14px -16px;
+  }
+
+  /* Search fills the screen, so the keyboard never covers a floating panel. */
+  .palette-viewport {
+    padding: 0;
+  }
+  .palette {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    padding: var(--phone-inset-top) var(--phone-inset-side) 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--phone-ground);
+    box-shadow: none;
+  }
+  .palette-field {
+    height: 56px;
+    padding: 0 8px 0 20px;
+  }
+  .palette-field input {
+    font-size: 16px;
+  }
+  .palette-field > kbd,
+  .palette-footer {
+    display: none;
+  }
+  .palette-list {
+    flex: 1;
+    padding: 8px 12px calc(var(--phone-inset-bottom) + 12px);
+  }
+  .palette-heading {
+    min-height: 44px;
+    padding: 0 8px;
+    color: var(--phone-strong);
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .palette-heading button {
+    min-height: 44px;
+    padding: 0 8px;
+    color: var(--primary-ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .palette-option {
+    min-height: 56px;
+    padding: 5px 8px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+  .palette-remove {
+    width: 44px;
+    height: 44px;
+  }
+  .palette-note {
+    padding: 14px 8px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 389.98px) {
+  .phone-bar > .phone-cap {
+    font-size: 14px;
+  }
+  .phone-bar > .phone-bar-monitor {
+    padding: 0 12px 0 10px;
+  }
+  .phone-bar > .phone-bar-main {
+    gap: 6px;
+    padding: 0 8px;
+  }
+}
+@media (max-width: 345px) {
+  .phone-bar-main > span {
+    display: none;
+  }
+}
+@media (max-width: 959.98px) and (prefers-reduced-motion: reduce) {
+  .switch[data-checked] .switch-thumb {
+    transform: translateX(20px) !important;
+  }
+}

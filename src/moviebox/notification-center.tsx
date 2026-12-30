@@ -83,7 +83,8 @@ export function NotificationBell({
   };
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Tooltip.Root disabled={open}>
+      {/* In the phone's top bar the label would cover the buttons beside the bell. */}
+      <Tooltip.Root disabled={open || side === "bottom"}>
         <Tooltip.Trigger
           render={
             <Popover.Trigger

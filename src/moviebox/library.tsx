@@ -1,4 +1,5 @@
 import { native } from "./backend";
+import { handheld, worded } from "./device";
 import { runBackend } from "./store";
 import { Presence } from "./motion";
 import { useDeferredValue, useMemo, useState, type CSSProperties } from "react";
@@ -14,7 +15,7 @@ import { LibraryInspector } from "./library-inspector";
 import { LibrarySeries } from "./library-series";
 import { StorageStrip } from "./library-storage";
 import { mediaById } from "./model";
-import { navigate } from "./routing";
+import { leaveTo, navigate } from "./routing";
 import { StageBar } from "./stage";
 import { demoHandoff, notify, setWatched, updateDemo, useSlice } from "./store";
 import { PosterCard } from "./poster-grid";
@@ -174,7 +175,7 @@ export function Library({ detail }: { detail?: string }) {
       run: () => markEntries(entries, !watched),
     },
     {
-      label: "Mark watched and move to Trash…",
+      label: worded("Mark watched and move to Trash…", "Mark watched and delete file…"),
       run: () => requestRemoval(entries, item.title, true, true),
       danger: true,
     },
@@ -194,16 +195,20 @@ export function Library({ detail }: { detail?: string }) {
         label: next ? `Download Season ${next}` : "Find missing episodes",
         run: () => navigate("discover", item.id, next ? { season: next } : undefined),
       },
-      {
-        label: "Open folder",
-        run: () => runFile("reveal", entries[0]?.id, "Open series folder"),
-      },
+      ...(!handheld
+        ? [
+            {
+              label: "Open folder",
+              run: () => runFile("reveal", entries[0]?.id, "Open series folder"),
+            },
+          ]
+        : []),
       {
         label: watched ? "Mark unwatched" : "Mark watched",
         run: () => markEntries(entries, !watched),
       },
       {
-        label: "Mark watched and move files to Trash…",
+        label: worded("Mark watched and move files to Trash…", "Mark watched and delete files…"),
         run: () => requestRemoval(entries, item.title, true, true),
         danger: true,
       },
@@ -271,19 +276,21 @@ export function Library({ detail }: { detail?: string }) {
               options={["Recently added", "Title A–Z"]}
               onChange={setSort}
             />
-            <Button
-              variant="ghost"
-              aria-label="Open library folder"
-              title="Open library folder"
-              onClick={() =>
-                native
-                  ? void runBackend("library.folder").catch(() => {})
-                  : demoHandoff("Open library folder")
-              }
-            >
-              <Folder size={15} />
-              <span className="library-bar-label">Open library folder</span>
-            </Button>
+            {!handheld && (
+              <Button
+                variant="ghost"
+                aria-label="Open library folder"
+                title="Open library folder"
+                onClick={() =>
+                  native
+                    ? void runBackend("library.folder").catch(() => {})
+                    : demoHandoff("Open library folder")
+                }
+              >
+                <Folder size={15} />
+                <span className="library-bar-label">Open library folder</span>
+              </Button>
+            )}
           </StageBar>
           {allFiles.length > 0 && (
             <StorageStrip
@@ -297,14 +304,16 @@ export function Library({ detail }: { detail?: string }) {
               title={`${totalSize(watchedFiles).toFixed(1)} GB ready to clean up`}
               tone="success"
             >
-              Watched files remain playable until you move them to the system Trash. Their history
-              stays in MoviBox.
+              {worded(
+                "Watched files remain playable until you move them to the system Trash. Their history stays in MoviBox.",
+                "Watched files remain playable until you delete them from this phone. Their history stays in MoviBox.",
+              )}
               <ActionGroup align="start">
                 <Button
                   onClick={() => requestRemoval(watchedFiles, "all watched files", true, true)}
                 >
                   <Trash2 size={15} />
-                  Move watched files to Trash…
+                  {worded("Move watched files to Trash…", "Delete watched files…")}
                 </Button>
               </ActionGroup>
             </Banner>
@@ -352,7 +361,7 @@ export function Library({ detail }: { detail?: string }) {
       )}
       <Presence>
         {entry && media?.kind === "movie" && (
-          <Drawer key="Drawer" bare title={media.title} onClose={() => navigate("library")}>
+          <Drawer key="Drawer" bare title={media.title} onClose={() => leaveTo("library")}>
             <LibraryInspector
               entry={entry}
               media={media}
@@ -363,7 +372,7 @@ export function Library({ detail }: { detail?: string }) {
               onRemove={(trash, markWatched) =>
                 requestRemoval([entry], media.title, trash, markWatched)
               }
-              onClose={() => navigate("library")}
+              onClose={() => leaveTo("library")}
             />
           </Drawer>
         )}
@@ -372,13 +381,23 @@ export function Library({ detail }: { detail?: string }) {
         {remove && (
           <Confirm
             key="Confirm"
-            title={remove.trash ? "Move files to Trash?" : "Remove from Library?"}
+            title={
+              remove.trash
+                ? worded("Move files to Trash?", "Delete files from this phone?")
+                : "Remove from Library?"
+            }
             description={
               remove.trash
-                ? `${remove.entries.length} file${remove.entries.length === 1 ? "" : "s"} for ${remove.label} will move to the system Trash. Download history stays available.${remove.markWatched ? " Monitoring will skip the watched content." : " Active monitoring may download it again."}`
-                : "This removes the Library record. The downloaded file stays exactly where it is."
+                ? worded(
+                    `${remove.entries.length} file${remove.entries.length === 1 ? "" : "s"} for ${remove.label} will move to the system Trash. Download history stays available.${remove.markWatched ? " Monitoring will skip the watched content." : " Active monitoring may download it again."}`,
+                    `${remove.entries.length} file${remove.entries.length === 1 ? "" : "s"} for ${remove.label} will be deleted from this phone and cannot be brought back. Download history stays available.${remove.markWatched ? " Monitoring will skip the watched content." : " Active monitoring may download it again."}`,
+                  )
+                : worded(
+                    "This removes the Library record. The downloaded file stays exactly where it is.",
+                    "This removes the Library record. The video stays on this phone and keeps taking up space. To free the space, delete the file instead.",
+                  )
             }
-            confirm={remove.trash ? "Move to Trash" : "Remove entry"}
+            confirm={remove.trash ? worded("Move to Trash", "Delete") : "Remove entry"}
             onClose={() => setRemove(null)}
             onConfirm={async () => {
               if (native) {

@@ -1,5 +1,6 @@
 import { FindSubtitles, VideoSubtitles } from "./subtitles";
 import { native } from "./backend";
+import { handheld, worded } from "./device";
 import { useState } from "react";
 import {
   Check,
@@ -132,7 +133,13 @@ export function LibraryInspector({
   const name = native ? fileName(entry.path) : `${media.title} (${media.year}).mkv`;
   const folder = native ? entry.path.slice(0, -name.length - 1) : entry.path;
   const play = () => {
-    if (missing) notify("File not found. Locate the file or reconnect its drive.");
+    if (missing)
+      notify(
+        worded(
+          "File not found. Locate the file or reconnect its drive.",
+          "File not found. It is no longer on this phone.",
+        ),
+      );
     else if (native) void runBackend("library.open", { id: entry.id }).catch(() => {});
     else demoHandoff("Open in default player");
   };
@@ -141,7 +148,7 @@ export function LibraryInspector({
     else demoHandoff("Reveal in folder");
   };
   const remove = () => onRemove(false);
-  useTitleKeys({ Enter: play, R: reveal, Delete: remove, Backspace: remove });
+  useTitleKeys({ Enter: play, ...(!handheld && { R: reveal }), Delete: remove, Backspace: remove });
   const status = missing
     ? "File missing"
     : watched
@@ -182,13 +189,20 @@ export function LibraryInspector({
                 <Warning size={15} />
                 File not found
               </b>
-              <span>Reconnect the drive or locate the file. Your library entry is safe.</span>
-              <ActionGroup align="start">
-                <Button onClick={() => void relink(entry.id)}>
-                  <Folder size={15} />
-                  Locate file…
-                </Button>
-              </ActionGroup>
+              <span>
+                {worded(
+                  "Reconnect the drive or locate the file. Your library entry is safe.",
+                  "The video is no longer on this phone. Download it again, or remove it from your Library.",
+                )}
+              </span>
+              {!handheld && (
+                <ActionGroup align="start">
+                  <Button onClick={() => void relink(entry.id)}>
+                    <Folder size={15} />
+                    Locate file…
+                  </Button>
+                </ActionGroup>
+              )}
             </div>
           )}
           <SectionHead note={download && addedLabel(download.finishedAt)}>File</SectionHead>
@@ -222,11 +236,15 @@ export function LibraryInspector({
               label="Manage library entry"
               items={[
                 {
-                  label: "Mark watched and move to Trash…",
+                  label: worded("Mark watched and move to Trash…", "Mark watched and delete file…"),
                   run: () => onRemove(true, true),
                   danger: true,
                 },
-                { label: "Move file to Trash…", run: () => onRemove(true), danger: true },
+                {
+                  label: worded("Move file to Trash…", "Delete file from this phone…"),
+                  run: () => onRemove(true),
+                  danger: true,
+                },
                 { label: "Remove from Library…", run: remove, danger: true },
               ]}
             >
@@ -237,8 +255,12 @@ export function LibraryInspector({
         </div>
       </div>
       <div className="inspector-hint">
-        <kbd>R</kbd>
-        Reveal file
+        {!handheld && (
+          <>
+            <kbd>R</kbd>
+            Reveal file
+          </>
+        )}
         <kbd>Del</kbd>
         Remove
       </div>
@@ -246,16 +268,21 @@ export function LibraryInspector({
         <Button
           variant="primary"
           className="button-lg"
-          title="Open this video in your default media player"
+          title={worded(
+            "Open this video in your default media player",
+            "Open this video in a player app",
+          )}
           onClick={play}
         >
           <Play size={16} />
           Play
           <kbd className="key-ink">Enter</kbd>
         </Button>
-        <IconButton label="Reveal file" onClick={reveal}>
-          <FolderOpen size={17} />
-        </IconButton>
+        {!handheld && (
+          <IconButton label="Reveal file" onClick={reveal}>
+            <FolderOpen size={17} />
+          </IconButton>
+        )}
         <IconButton label="Remove from Library…" className="library-remove" onClick={remove}>
           <Trash2 size={17} />
         </IconButton>

@@ -1,6 +1,7 @@
 import "./subtitles.css";
 import { useEffect, useState } from "react";
 import { backend, native } from "./backend";
+import { worded } from "./device";
 import { Presence } from "./motion";
 import { navigate } from "./routing";
 import { preference, refreshBackend, useSlice } from "./store";
@@ -212,9 +213,10 @@ export function SubtitleSettings() {
       </div>
       {account.embeddedTracks === false && (
         <Banner title="Subtitles inside a video cannot be checked">
-          MoviBox uses ffprobe to see whether a video already has subtitles in your language, and it
-          is not installed on this computer. Without it MoviBox always looks for a separate subtitle
-          file. Install FFmpeg, which includes ffprobe, then restart MoviBox.
+          {worded(
+            "MoviBox uses ffprobe to see whether a video already has subtitles in your language, and it is not installed on this computer. Without it MoviBox always looks for a separate subtitle file. Install FFmpeg, which includes ffprobe, then restart MoviBox.",
+            "On a phone, MoviBox cannot see whether a video already has subtitles in your language, so it always looks for a separate subtitle file.",
+          )}
         </Banner>
       )}
       <Presence>

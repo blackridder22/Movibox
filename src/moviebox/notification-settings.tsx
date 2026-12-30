@@ -1,6 +1,7 @@
 import "./notifications.css";
 import { useEffect, useRef, useState } from "react";
 import { backend, native } from "./backend";
+import { handheld, worded } from "./device";
 import { testFeedback, type SystemStatus, type TestAnswer } from "./notifications";
 import { preference, useSlice } from "./store";
 import type { Preferences } from "./types";
@@ -113,15 +114,20 @@ export function NotificationSettings() {
       <div className="settings-intro">
         <h2>Notifications</h2>
         <p>
-          Choose what MoviBox tells you about. Everything is also kept in the list behind the bell
-          in the sidebar, whatever you choose here.
+          {worded(
+            "Choose what MoviBox tells you about. Everything is also kept in the list behind the bell in the sidebar, whatever you choose here.",
+            "Choose what MoviBox tells you about. Everything is also kept in the list behind the bell, whatever you choose here.",
+          )}
         </p>
       </div>
       <div className="notification-group">
         <Row
           name="notifications"
           title="Show system notifications"
-          description={`Notifications from MoviBox appear through ${name}, also while the window is in the background. Turn this off to keep only the list in MoviBox.`}
+          description={worded(
+            `Notifications from MoviBox appear through ${name}, also while the window is in the background. Turn this off to keep only the list in MoviBox.`,
+            `Notifications from MoviBox appear through ${name}, also when another app is on the screen. Turn this off to keep only the list in MoviBox.`,
+          )}
         />
       </div>
       <div className="notification-group">
@@ -138,12 +144,15 @@ export function NotificationSettings() {
           description="Turn this off to keep movie and series names out of system notifications. They then say only what happened, such as “A download is in your library.”"
           disabled={off}
         />
-        <Row
-          name="notifySound"
-          title="Play a sound"
-          description="Play the system notification sound with each one."
-          disabled={off}
-        />
+        {/* Android decides the sound in its own settings, so the switch would do nothing there. */}
+        {!handheld && (
+          <Row
+            name="notifySound"
+            title="Play a sound"
+            description="Play the system notification sound with each one."
+            disabled={off}
+          />
+        )}
         <SettingRow
           title="Quiet hours"
           description={`Nothing is shown during these hours. When they end you get one summary of what happened. Uses your schedule time zone, ${preferences.timezone}.`}

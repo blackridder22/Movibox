@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import { native } from "./backend";
+import { handheld } from "./device";
 import {
   durationLabel,
   finishedLabel,
@@ -12,9 +13,11 @@ import {
   type Range,
 } from "./history-entries";
 import { HistoryInspector } from "./history-inspector";
-import { Check, Warning, X } from "./icons";
+import { Check, Trash2, Warning, X } from "./icons";
 import { Presence } from "./motion";
-import { navigate } from "./routing";
+import { usePhone } from "./phone";
+import { PhoneSelectBar } from "./phone-select";
+import { leaveTo, navigate } from "./routing";
 import { GroupLabel, ListRow, RowActions, RowMain, Spark, StageBar, Stat, Stats } from "./stage";
 import { demoHandoff, notify, runBackend, updateDemo, useSlice } from "./store";
 import {
@@ -111,15 +114,18 @@ function EventRow({
   checked,
   onCheck,
   actions,
+  picking = false,
 }: {
   entry: DownloadHistoryEntry;
   open: boolean;
   checked: boolean;
+  /** Records are being picked on the phone: a tap anywhere on the row picks it. */
+  picking?: boolean;
   onCheck: (checked: boolean) => void;
   actions: MenuAction[];
 }) {
   return (
-    <ListRow className="event-row" selected={open}>
+    <ListRow className="event-row" selected={open || (picking && checked)}>
       <time className="event-time" dateTime={new Date(entry.finishedAt).toISOString()}>
         {timeLabel(entry.finishedAt)}
       </time>
@@ -131,8 +137,8 @@ function EventRow({
       </span>
       <RowMain
         title={<EventLine entry={entry} />}
-        label={`View details for ${entry.label}, ${statusLabel[entry.status].toLowerCase()} ${finishedLabel(entry.finishedAt)}`}
-        onOpen={() => navigate("history", entry.id)}
+        label={`${picking ? (checked ? "Leave out" : "Pick") : "View details for"} ${entry.label}, ${statusLabel[entry.status].toLowerCase()} ${finishedLabel(entry.finishedAt)}`}
+        onOpen={() => (picking ? onCheck(!checked) : navigate("history", entry.id))}
       />
       {!!entry.size && <span className="event-size">{entry.size} GB</span>}
       <RowActions>
@@ -148,6 +154,8 @@ export function HistoryPage({ detail }: { detail?: string }) {
   const [chosenTab, setTab] = useState("all");
   const [range, setRange] = useState<Range>("All time");
   const [selected, setSelected] = useState<string[]>([]);
+  const phone = usePhone();
+  const [pickMode, setPicking] = useState(false);
   const [removeIds, setRemoveIds] = useState<string[] | null>(null);
   const [clear, setClear] = useState(false);
   const recent = allHistory
@@ -158,6 +166,12 @@ export function HistoryPage({ detail }: { detail?: string }) {
   const history = recent.filter(filter.matches);
   const entry = allHistory.find((item) => item.id === detail);
   const selectedVisible = selected.filter((id) => history.some((item) => item.id === id));
+  // The phone picks records in a mode of its own; on desktop a row's checkbox shows on hover.
+  const picking = phone && pickMode && history.length > 0;
+  const stopPicking = () => {
+    setPicking(false);
+    setSelected([]);
+  };
 
   const remove = async (ids: string[]) => {
     if (native) await runBackend("history.remove", { ids });
@@ -168,7 +182,7 @@ export function HistoryPage({ detail }: { detail?: string }) {
       }));
       notify("History records removed. Downloaded files were kept.");
     }
-    setSelected([]);
+    stopPicking();
     setRemoveIds(null);
     if (detail && ids.includes(detail)) navigate("history");
   };
@@ -181,11 +195,15 @@ export function HistoryPage({ detail }: { detail?: string }) {
   const actionsFor = (item: DownloadHistoryEntry): MenuAction[] => [
     { label: "View details", run: () => navigate("history", item.id) },
     { label: "Open file", disabled: !item.fileExists, run: () => fileAction(item, "open") },
-    {
-      label: "Reveal in folder",
-      disabled: !item.fileExists,
-      run: () => fileAction(item, "reveal"),
-    },
+    ...(!handheld
+      ? [
+          {
+            label: "Reveal in folder",
+            disabled: !item.fileExists,
+            run: () => fileAction(item, "reveal"),
+          },
+        ]
+      : []),
     { label: "Remove record", danger: true, run: () => setRemoveIds([item.id]) },
   ];
 
@@ -198,7 +216,7 @@ export function HistoryPage({ detail }: { detail?: string }) {
             value={filter.value}
             onChange={(value) => {
               setTab(value);
-              setSelected([]);
+              stopPicking();
             }}
             items={tabs.map(({ value, label, matches }) => ({
               value,
@@ -207,19 +225,25 @@ export function HistoryPage({ detail }: { detail?: string }) {
             }))}
           />
           <span className="spacer" />
-          {selectedVisible.length ? (
+          {picking || (selectedVisible.length && !phone) ? (
             <>
               <CheckBox
                 label="Select all visible history records"
                 checked={selectedVisible.length === history.length}
-                indeterminate={selectedVisible.length !== history.length}
+                indeterminate={
+                  selectedVisible.length > 0 && selectedVisible.length !== history.length
+                }
                 onChange={(checked) => setSelected(checked ? history.map((item) => item.id) : [])}
               />
               <strong>{selectedVisible.length} selected</strong>
-              <Button onClick={() => setRemoveIds(selectedVisible)}>Remove selected</Button>
-              <Button variant="ghost" onClick={() => setSelected([])}>
-                Clear selection
-              </Button>
+              {!phone && (
+                <>
+                  <Button onClick={() => setRemoveIds(selectedVisible)}>Remove selected</Button>
+                  <Button variant="ghost" onClick={() => setSelected([])}>
+                    Clear selection
+                  </Button>
+                </>
+              )}
             </>
           ) : (
             !!allHistory.length && (
@@ -237,10 +261,22 @@ export function HistoryPage({ detail }: { detail?: string }) {
                 <Actions
                   label="History actions"
                   items={[
+                    ...(phone
+                      ? [
+                          {
+                            label: "Select records",
+                            disabled: !history.length,
+                            run: () => setPicking(true),
+                          },
+                        ]
+                      : []),
                     {
                       label: "Select all visible",
                       disabled: !history.length,
-                      run: () => setSelected(history.map((item) => item.id)),
+                      run: () => {
+                        setSelected(history.map((item) => item.id));
+                        setPicking(true);
+                      },
                     },
                     { label: "Clear history", danger: true, run: () => setClear(true) },
                   ]}
@@ -265,13 +301,16 @@ export function HistoryPage({ detail }: { detail?: string }) {
           groupByDay(history).map((group) => (
             <Fragment key={group.day}>
               <GroupLabel>{group.day}</GroupLabel>
-              <div className={`row-list ${selectedVisible.length ? "selecting" : ""}`}>
+              <div
+                className={`row-list ${selectedVisible.length || picking ? "selecting" : ""} ${picking ? "picking" : ""}`}
+              >
                 {group.entries.map((item) => (
                   <EventRow
                     key={item.id}
                     entry={item}
                     open={item.id === detail}
                     checked={selected.includes(item.id)}
+                    picking={picking}
                     onCheck={(checked) =>
                       setSelected((current) =>
                         checked
@@ -287,15 +326,28 @@ export function HistoryPage({ detail }: { detail?: string }) {
           ))
         )}
       </section>
+      {picking && (
+        <PhoneSelectBar onDone={stopPicking}>
+          <button
+            type="button"
+            className="phone-cap phone-bar-main"
+            disabled={!selectedVisible.length}
+            onClick={() => setRemoveIds(selectedVisible)}
+          >
+            <Trash2 size={16} />
+            Remove {selectedVisible.length || ""}
+          </button>
+        </PhoneSelectBar>
+      )}
       <Presence>
         {entry && (
-          <Drawer key="HistoryDrawer" bare title={entry.label} onClose={() => navigate("history")}>
+          <Drawer key="HistoryDrawer" bare title={entry.label} onClose={() => leaveTo("history")}>
             <HistoryInspector
               entry={entry}
               hasRule={!!entry.ruleId && rules.some((rule) => rule.id === entry.ruleId)}
               onFile={(action) => fileAction(entry, action)}
               onRemove={() => setRemoveIds([entry.id])}
-              onClose={() => navigate("history")}
+              onClose={() => leaveTo("history")}
             />
           </Drawer>
         )}

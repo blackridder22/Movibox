@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { platform } from "@tauri-apps/plugin-os";
 import { CheckCircle2, ExternalLink, LoaderCircle, MessageSquare, RefreshCw } from "./icons";
 import { native } from "./backend";
+import { os } from "./device";
 import { Button, Modal, SettingRow } from "./ui";
 import {
   canEmbedFeedback,
@@ -12,14 +12,6 @@ import {
 import "./feedback.css";
 
 function feedbackContext(): FeedbackContext {
-  let os = "browser-preview";
-  if (native) {
-    try {
-      os = platform();
-    } catch {
-      os = "unknown";
-    }
-  }
   return { appVersion: __APP_VERSION__, os };
 }
 

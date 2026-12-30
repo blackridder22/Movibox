@@ -1900,6 +1900,9 @@ img[data-state="failed"] {
   align-items: center;
   gap: 5px;
 }
+.phone-storage-path {
+  overflow-wrap: anywhere;
+}
 .banner-description {
   margin-top: 4px;
   color: var(--muted);

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { native } from "./backend";
+import { handheld, worded } from "./device";
 import { mediaById, saveRule } from "./model";
 import { useEpisodeData, useNow } from "./monitoring-calendar";
 import {
@@ -189,6 +190,8 @@ export function RuleForm({
   const { titleOf, loading } = useEpisodeData(series ? [mediaId] : [], now);
   const media = series ? titleOf(mediaId) : mediaById(mediaId);
   const [form, setForm] = useState<Rule>(() => {
+    // A rule restored from another device names a folder this phone does not have.
+    if (rule && handheld) return { ...structuredClone(rule), destination: preferences.folder };
     if (rule) return structuredClone(rule);
     const fresh = newRule(media, preferences, { episodes: targetEpisodes, season: targetSeason });
     return upgradeTo ? retarget(fresh, media.title, { upgrade: true, quality: upgradeTo }) : fresh;
@@ -483,9 +486,11 @@ export function RuleForm({
           />
         </Field>
         <RuleSubtitles rule={form} change={change} />
-        <Field label="Save to">
-          <FolderChoice value={form.destination} onChange={(v) => change({ destination: v })} />
-        </Field>
+        {!handheld && (
+          <Field label="Save to">
+            <FolderChoice value={form.destination} onChange={(v) => change({ destination: v })} />
+          </Field>
+        )}
         <Field label="Name" error={nameError}>
           <Input
             value={form.name}
@@ -503,10 +508,18 @@ export function RuleForm({
             </Banner>
           </div>
         )}
-        <Banner title="Checks happen while MoviBox is running">
-          {native
-            ? "Keep MoviBox running for automatic checks. A computer that is asleep or switched off cannot check; a monitor that checks automatically can catch up when MoviBox starts again."
-            : "Preview only: nothing is searched or downloaded here. The desktop app checks while it is running."}
+        <Banner
+          title={worded(
+            "Checks happen while MoviBox is running",
+            "Checks happen while MoviBox is open",
+          )}
+        >
+          {worded(
+            native
+              ? "Keep MoviBox running for automatic checks. A computer that is asleep or switched off cannot check; a monitor that checks automatically can catch up when MoviBox starts again."
+              : "Preview only: nothing is searched or downloaded here. The desktop app checks while it is running.",
+            "When you leave MoviBox and nothing is downloading, the phone can pause it, and checks wait until you open it again. A monitor that checks automatically can catch up then.",
+          )}
         </Banner>
       </Modal>
       <Presence>

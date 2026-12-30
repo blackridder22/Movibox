@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { native } from "./backend";
+import { handheld, worded } from "./device";
 import {
   useDiskSpace,
   useSpeedReadings,
@@ -10,10 +11,12 @@ import { primaryAction, queueOrder, statusLabel } from "./download-status";
 import { DestinationModal, RemoveConfirm, RetryConfirm } from "./downloads-dialogs";
 import { DownloadInspector } from "./downloads-inspector";
 import { BundleGroup, FinishedRow, JobRow } from "./downloads-rows";
-import { Pause, Play } from "./icons";
+import { Pause, Play, Trash2 } from "./icons";
 import { changeJob } from "./model";
 import { Presence } from "./motion";
-import { navigate } from "./routing";
+import { usePhone } from "./phone";
+import { PhoneSelectBar } from "./phone-select";
+import { leaveTo, navigate } from "./routing";
 import { SearchTasks } from "./searches";
 import { GroupLabel, Meter, Pips, Spark, StageBar, Stat, Stats } from "./stage";
 import { demoHandoff, notify, runBackend, updateDemo, useSlice } from "./store";
@@ -70,7 +73,11 @@ function DownloadStats({
           <Pips total={slots} on={active.length} />
         </Stat>
         {disk && free !== undefined ? (
-          <Stat label="Disk space" value={`${free.toFixed(free < 100 ? 1 : 0)} GB`} unit="free">
+          <Stat
+            label={worded("Disk space", "Phone storage")}
+            value={`${free.toFixed(free < 100 ? 1 : 0)} GB`}
+            unit="free"
+          >
             <Meter value={1 - disk.free / disk.total} />
           </Stat>
         ) : (
@@ -133,6 +140,8 @@ export function Downloads({ detail }: { detail?: string }) {
   const [collapsedBundles, setCollapsedBundles] = useState<string[]>([]);
   const [bundleBusy, setBundleBusy] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const phone = usePhone();
+  const [pickMode, setPicking] = useState(false);
   const [cancel, setCancel] = useState<string[] | null>(null);
   const [retry, setRetry] = useState<Job | null>(null);
   const [destination, setDestination] = useState<Job | null>(null);
@@ -154,6 +163,12 @@ export function Downloads({ detail }: { detail?: string }) {
   const jobs = empty ? [] : queueJobs.filter((j) => tab === "all" || j.status === tab);
   const groups = groupEntries(jobs, bundles);
   const chosen = selected.filter((id) => jobs.some((j) => j.id === id));
+  // The phone picks rows in a mode of its own; on desktop a row's checkbox shows on hover.
+  const picking = phone && pickMode && jobs.length > 0;
+  const stopPicking = () => {
+    setPicking(false);
+    setSelected([]);
+  };
   const showFinished = tab === "all" && !empty && finished.length > 0;
   const waitingForSource = preparations?.some((p) => p.state === "waiting");
   const count = (status: JobStatus) => queueJobs.filter((j) => j.status === status).length;
@@ -170,8 +185,9 @@ export function Downloads({ detail }: { detail?: string }) {
   const change = (id: string, status: JobStatus) => updateDemo((s) => changeJob(s, id, status));
   const runPrimary = (j: Job) => {
     if (j.status === "completed") {
-      if (native) void runBackend("job.reveal", { id: j.id }).catch(() => {});
-      else demoHandoff("Reveal downloaded file");
+      if (native)
+        void runBackend(handheld ? "job.open" : "job.reveal", { id: j.id }).catch(() => {});
+      else demoHandoff(worded("Reveal downloaded file", "Open downloaded file"));
       return;
     }
     if (native) {
@@ -249,9 +265,11 @@ export function Downloads({ detail }: { detail?: string }) {
       label:
         primaryAction(j) === "pause"
           ? "Pause"
-          : j.status === "failed"
-            ? "Find fresh source"
-            : "Start now",
+          : primaryAction(j) === "open"
+            ? "Play"
+            : j.status === "failed"
+              ? "Find fresh source"
+              : "Start now",
       run: () => runPrimary(j),
     },
     {
@@ -262,12 +280,7 @@ export function Downloads({ detail }: { detail?: string }) {
           ? void runBackend("job.prioritize", { id: j.id }).catch(() => {})
           : updateDemo((s) => ({ ...s, jobs: [j, ...s.jobs.filter((x) => x.id !== j.id)] })),
     },
-    {
-      label: "Change destination",
-      run: () => {
-        setDestination(j);
-      },
-    },
+    ...(!handheld ? [{ label: "Change destination", run: () => setDestination(j) }] : []),
     ...(!native
       ? [
           {
@@ -341,6 +354,7 @@ export function Downloads({ detail }: { detail?: string }) {
       job={j}
       open={j.id === detail}
       checked={selected.includes(j.id)}
+      picking={picking}
       onCheck={(checked) =>
         setSelected((ids) => (checked ? [...ids, j.id] : ids.filter((id) => id !== j.id)))
       }
@@ -353,7 +367,7 @@ export function Downloads({ detail }: { detail?: string }) {
     <>
       <section className="page downloads-page">
         <StageBar title="Downloads">
-          {chosen.length ? (
+          {chosen.length && !phone ? (
             <>
               <strong className="download-selected">{chosen.length} selected</strong>
               <Button onClick={pauseSelected}>Pause selected</Button>
@@ -368,7 +382,7 @@ export function Downloads({ detail }: { detail?: string }) {
               value={tab}
               onChange={(value) => {
                 setTab(value);
-                setSelected([]);
+                stopPicking();
               }}
               items={[
                 { value: "all", label: "All", count: queueJobs.length },
@@ -417,7 +431,7 @@ export function Downloads({ detail }: { detail?: string }) {
         )}
         {(groups.length > 0 || showFinished) && (
           <div
-            className={`download-rows enter ${chosen.length ? "selecting" : ""}`}
+            className={`download-rows enter ${chosen.length || picking ? "selecting" : ""} ${picking ? "picking" : ""}`}
             style={{ "--i": 2 } as CSSProperties}
           >
             {groups.length > 0 && (
@@ -427,15 +441,21 @@ export function Downloads({ detail }: { detail?: string }) {
                     {remaining.toFixed(1)} of {size.toFixed(1)} GB left
                   </span>
                 )}
-                <label>
-                  Select all
-                  <CheckBox
-                    label="Select all visible downloads"
-                    checked={chosen.length === jobs.length}
-                    indeterminate={chosen.length > 0 && chosen.length !== jobs.length}
-                    onChange={(checked) => setSelected(checked ? jobs.map((j) => j.id) : [])}
-                  />
-                </label>
+                {phone && !picking ? (
+                  <button type="button" className="phone-text-key" onClick={() => setPicking(true)}>
+                    Select
+                  </button>
+                ) : (
+                  <label>
+                    Select all
+                    <CheckBox
+                      label="Select all visible downloads"
+                      checked={chosen.length === jobs.length}
+                      indeterminate={chosen.length > 0 && chosen.length !== jobs.length}
+                      onChange={(checked) => setSelected(checked ? jobs.map((j) => j.id) : [])}
+                    />
+                  </label>
+                )}
               </div>
             )}
             {groups.map((group) => (
@@ -480,10 +500,35 @@ export function Downloads({ detail }: { detail?: string }) {
           </div>
         )}
       </section>
+      {picking && (
+        <PhoneSelectBar onDone={stopPicking}>
+          <button
+            type="button"
+            className="phone-cap phone-bar-main"
+            disabled={!chosen.length}
+            onClick={() => {
+              pauseSelected();
+              setPicking(false);
+            }}
+          >
+            <Pause size={16} />
+            Pause {chosen.length || ""}
+          </button>
+          <button
+            type="button"
+            className="phone-cap phone-bar-main"
+            disabled={!chosen.length}
+            onClick={() => setCancel(chosen)}
+          >
+            <Trash2 size={16} />
+            Remove {chosen.length || ""}
+          </button>
+        </PhoneSelectBar>
+      )}
       <SubtitleActivity />
       <Presence>
         {job && (
-          <Drawer key="Drawer" bare title={job.label} onClose={() => navigate("downloads")}>
+          <Drawer key="Drawer" bare title={job.label} onClose={() => leaveTo("downloads")}>
             <DownloadInspector
               key={job.id}
               job={job}
@@ -491,7 +536,7 @@ export function Downloads({ detail }: { detail?: string }) {
               readings={readings}
               onPrimary={() => runPrimary(job)}
               onCancel={() => setCancel([job.id])}
-              onClose={() => navigate("downloads")}
+              onClose={() => leaveTo("downloads")}
             />
           </Drawer>
         )}
@@ -502,7 +547,7 @@ export function Downloads({ detail }: { detail?: string }) {
             key="Confirm"
             ids={cancel}
             detail={detail}
-            onRemoved={() => setSelected([])}
+            onRemoved={stopPicking}
             onClose={() => setCancel(null)}
           />
         )}

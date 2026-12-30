@@ -1,9 +1,12 @@
 import "./setup.css";
 import { useEffect, useRef, useState } from "react";
 import { native } from "./backend";
+import { handheld, worded } from "./device";
 import { BrandMark } from "./brand";
 import { Keyboard, Monitor, Zap } from "./icons";
 import { Presence } from "./motion";
+import { usePhone } from "./phone";
+import { PhoneStorage } from "./phone-storage";
 import { providers } from "./provider-connection";
 import { navigate } from "./routing";
 import { EnterAction } from "./setup-action";
@@ -27,8 +30,11 @@ const steps = [
   },
   {
     name: "Storage",
-    title: "Choose your download folder",
-    about: "Choose where MoviBox should save your files.",
+    title: worded("Choose your download folder", "Your videos stay on this phone"),
+    about: worded(
+      "Choose where MoviBox should save your files.",
+      "There is nothing to choose here: MoviBox has its own place on this phone.",
+    ),
   },
   {
     name: "Ready",
@@ -58,9 +64,10 @@ function Pitch() {
         It's already downloading.
       </h1>
       <p>
-        Deadeye is the search engine built into MoviBox. It asks the sources you add for a title,
-        checks which releases are ready on your debrid account and tags the best one “Deadeye pick”.
-        MoviBox then saves the files to your own folder.
+        {worded(
+          "Deadeye is the search engine built into MoviBox. It asks the sources you add for a title, checks which releases are ready on your debrid account and tags the best one “Deadeye pick”. MoviBox then saves the files to your own folder.",
+          "Deadeye is the search engine built into MoviBox. It asks the sources you add for a title, checks which releases are ready on your debrid account and tags the best one “Deadeye pick”. MoviBox then saves the files on this phone.",
+        )}
       </p>
       <ul>
         <li>
@@ -71,10 +78,12 @@ function Pitch() {
           <Monitor size={17} />
           Monitors that grab new episodes
         </li>
-        <li>
-          <Keyboard size={17} />
-          Keyboard shortcuts you can change
-        </li>
+        {!handheld && (
+          <li>
+            <Keyboard size={17} />
+            Keyboard shortcuts you can change
+          </li>
+        )}
       </ul>
     </aside>
   );
@@ -103,11 +112,14 @@ export function Setup() {
   const [verified, setVerified] = useState<VerifiedKeys>({});
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(step);
+  const phone = usePhone();
   useEffect(() => {
     if (shown.current === step) return;
     shown.current = step;
     heading.current?.focus();
-  }, [step]);
+    // On the phone the steps scroll; each one starts at its top.
+    if (phone) heading.current?.closest(".launch-scroll")?.scrollTo(0, 0);
+  }, [step, phone]);
   const connected = providers.filter((item) => providerConnected(p, item.id));
   const sources = useDownloadSources();
   const actions = (
@@ -116,6 +128,7 @@ export function Setup() {
         <Button
           variant="ghost"
           className="button-lg launch-back"
+          data-back-closes
           onClick={() => setStep((s) => s - 1)}
         >
           Back
@@ -156,14 +169,20 @@ export function Setup() {
                 <SourceStep onNext={() => setStep(2)} paused={skip} actions={actions} />
               ) : step === 2 ? (
                 <>
-                  <Field label="Download folder">
-                    <FolderChoice value={p.folder} onChange={(v) => preference("folder", v)} />
-                  </Field>
-                  <Banner title="Choose a folder you control">
-                    {native
-                      ? "Downloads are saved in this folder. You can change it later in Storage settings."
-                      : "This preview only saves the folder label."}
-                  </Banner>
+                  {handheld ? (
+                    <PhoneStorage folder={p.folder} />
+                  ) : (
+                    <>
+                      <Field label="Download folder">
+                        <FolderChoice value={p.folder} onChange={(v) => preference("folder", v)} />
+                      </Field>
+                      <Banner title="Choose a folder you control">
+                        {native
+                          ? "Downloads are saved in this folder. You can change it later in Storage settings."
+                          : "This preview only saves the folder label."}
+                      </Banner>
+                    </>
+                  )}
                   <div className="launch-foot">
                     {actions}
                     <EnterAction paused={skip} onAction={() => setStep(3)}>
@@ -191,8 +210,8 @@ export function Setup() {
                       </dd>
                     </div>
                     <div>
-                      <dt>Download folder</dt>
-                      <dd>{p.folder}</dd>
+                      <dt>{worded("Download folder", "Videos are kept in")}</dt>
+                      <dd>{worded(p.folder, "MoviBox’s own storage on this phone")}</dd>
                     </div>
                   </dl>
                   <Banner title={native ? "Your workspace is ready" : "Your preview is ready"}>
@@ -225,7 +244,10 @@ export function Setup() {
           <Confirm
             key="Confirm"
             title="Continue in browse-only mode?"
-            description="You can browse titles now and finish setup later in Settings. To download, MoviBox needs your debrid account, at least one source to search, and a download folder."
+            description={worded(
+              "You can browse titles now and finish setup later in Settings. To download, MoviBox needs your debrid account, at least one source to search, and a download folder.",
+              "You can browse titles now and finish setup later in Settings. To download, MoviBox needs your debrid account and at least one source to search.",
+            )}
             danger={false}
             confirm="Continue browsing"
             onClose={() => setSkip(false)}

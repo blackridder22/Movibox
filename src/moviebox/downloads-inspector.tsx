@@ -1,4 +1,5 @@
 import { native } from "./backend";
+import { handheld } from "./device";
 import type { SpeedReading } from "./download-readings";
 import {
   amounts,
@@ -24,6 +25,7 @@ const primaryButtons = {
   resume: { label: "Resume", icon: <Play size={16} /> },
   start: { label: "Start now", icon: <Play size={16} /> },
   retry: { label: "Retry", icon: <RefreshCw size={16} /> },
+  open: { label: "Play", icon: <Play size={16} /> },
   reveal: { label: "Reveal file", icon: <FolderOpen size={16} /> },
 };
 
@@ -183,16 +185,19 @@ export function DownloadInspector({
                 video={job.label}
                 series={!!job.episodes?.length}
               />
-              <Button
-                title="Open this video in your default media player"
-                onClick={() => {
-                  if (native) void runBackend("job.open", { id: job.id }).catch(() => {});
-                  else demoHandoff("Open downloaded file");
-                }}
-              >
-                <Play size={15} />
-                Play
-              </Button>
+              {/* On a phone the main button already plays: it has no folder to show. */}
+              {!handheld && (
+                <Button
+                  title="Open this video in your default media player"
+                  onClick={() => {
+                    if (native) void runBackend("job.open", { id: job.id }).catch(() => {});
+                    else demoHandoff("Open downloaded file");
+                  }}
+                >
+                  <Play size={15} />
+                  Play
+                </Button>
+              )}
             </ActionGroup>
           )}
           <VideoSubtitles id={job.id} />

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { TitleArt, TitleMark } from "./artwork";
 import { ArrowLeft, Check, Monitor, Plus } from "./icons";
 import { PhoneFacts } from "./phone-parts";
-import { hashFor, navigate, routeParam } from "./routing";
+import { hashFor, navigate, routeParam, stepBackFor } from "./routing";
 import { notify } from "./store";
 import { TrailerButton } from "./title-inspector";
 import { useTitleRule } from "./title-rule";
@@ -78,7 +78,12 @@ export function PhoneTitlePage({
         <TitleArt key={media.id} media={media} />
       </div>
       <header className="phone-top over">
-        <a className="phone-cap phone-back" aria-label="Back to Discover" href={discoverHref()}>
+        <a
+          className="phone-cap phone-back"
+          aria-label="Back to Discover"
+          href={discoverHref()}
+          onClick={(event) => stepBackFor(event, "discover")}
+        >
           <ArrowLeft size={18} />
           Discover
         </a>

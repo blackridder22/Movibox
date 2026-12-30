@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { native, useCatalog } from "./backend";
+import { worded } from "./device";
 import { Plus, RefreshCw } from "./icons";
 import { catalog, mediaById, saveRule } from "./model";
 import { MonitoringCalendar, MonitoringViews, calendarOpen } from "./monitoring-calendar";
@@ -9,7 +10,8 @@ import { RuleInspector } from "./monitoring-inspector";
 import { FoundShelf, RuleRow, RuleStats } from "./monitoring-list";
 import { checkLabel, isWatching, ruleGroup, ruleGroups } from "./monitoring-rules";
 import { Presence } from "./motion";
-import { navigate, routeParam } from "./routing";
+import { usePhone } from "./phone";
+import { leaveTo, navigate, routeParam } from "./routing";
 import { GroupLabel, StageBar } from "./stage";
 import { notify, updateDemo, useSlice } from "./store";
 import { Banner, Button, Confirm, Drawer, Empty, Input, Modal, Tabs } from "./ui";
@@ -32,6 +34,7 @@ export function Monitoring({
   const allRules = useSlice("rules");
   const scenario = useSlice("scenario");
   const checks = useRuleChecks();
+  const phone = usePhone();
   const [kind, setKind] = useState<Kind>("all");
   const [remove, setRemove] = useState<Rule | null>(null);
   const rule = allRules.find((r) => r.id === detail);
@@ -91,11 +94,11 @@ export function Monitoring({
               onClick={checks.runAll}
             >
               {!checks.progress && <RefreshCw size={15} />}
-              {checks.progress ?? "Check all now"}
+              {checks.progress ?? (phone ? "Check all" : "Check all now")}
             </Button>
-            <Button onClick={onNew}>
+            <Button aria-label={phone ? "New monitor" : undefined} onClick={onNew}>
               <Plus size={15} />
-              New monitor
+              {phone ? "New" : "New monitor"}
             </Button>
           </StageBar>
           {!calendar && all.length > 0 && <RuleStats rules={all} />}
@@ -151,10 +154,18 @@ export function Monitoring({
             </Empty>
           )}
           {!calendar && all.length > 0 && <FoundShelf />}
-          <Banner title="Checks run while MoviBox is running">
-            {native
-              ? "Keep MoviBox running for automatic checks. A monitor set to check only when you ask waits for Check now; the others can catch up when MoviBox starts again."
-              : "Preview only: these monitors are samples. Nothing is searched or downloaded here."}
+          <Banner
+            title={worded(
+              "Checks run while MoviBox is running",
+              "Checks run while MoviBox is open",
+            )}
+          >
+            {worded(
+              native
+                ? "Keep MoviBox running for automatic checks. A monitor set to check only when you ask waits for Check now; the others can catch up when MoviBox starts again."
+                : "Preview only: these monitors are samples. Nothing is searched or downloaded here.",
+              "When you leave MoviBox and nothing is downloading, the phone can pause it, and checks wait until you open it again. A monitor set to check only when you ask waits for Check now; the others catch up then.",
+            )}
           </Banner>
         </section>
       )}
@@ -164,7 +175,7 @@ export function Monitoring({
             key="Drawer"
             bare
             title={`${rule.name} monitor`}
-            onClose={() => navigate("monitoring")}
+            onClose={() => leaveTo("monitoring")}
           >
             <RuleInspector
               rule={rule}
@@ -175,7 +186,7 @@ export function Monitoring({
               onEdit={() => onEdit(rule)}
               onHistory={() => openHistory(rule)}
               onDelete={() => setRemove(rule)}
-              onClose={() => navigate("monitoring")}
+              onClose={() => leaveTo("monitoring")}
             />
           </Drawer>
         )}
@@ -185,7 +196,10 @@ export function Monitoring({
           <Confirm
             key="Confirm"
             title="Delete this monitor?"
-            description={`MoviBox will stop checking for ${remove.name}. Downloads already started and files on disk are kept.`}
+            description={worded(
+              `MoviBox will stop checking for ${remove.name}. Downloads already started and files on disk are kept.`,
+              `MoviBox will stop checking for ${remove.name}. Downloads already started and files on this phone are kept.`,
+            )}
             confirm="Delete monitor"
             onClose={() => setRemove(null)}
             onConfirm={() => {

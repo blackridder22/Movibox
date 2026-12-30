@@ -1,4 +1,5 @@
 import { Download } from "./icons";
+import { handheld } from "./device";
 import { Presence } from "./motion";
 import { SearchNotes, SourceCard, SourceList, SourceStatus, SourceWarnings } from "./source-list";
 import { SectionHead } from "./stage";
@@ -76,9 +77,11 @@ export function EpisodeSources({
           <>
             <SectionHead>{release.best ? "Best match" : "Chosen source"}</SectionHead>
             <SourceCard row={release} />
-            <Field label="Save to">
-              <FolderChoice value={download.destination} onChange={download.setDestination} />
-            </Field>
+            {!handheld && (
+              <Field label="Save to">
+                <FolderChoice value={download.destination} onChange={download.setDestination} />
+              </Field>
+            )}
           </>
         )}
         {!search.loading && search.report && <SearchNotes report={search.report} />}

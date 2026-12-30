@@ -1,4 +1,5 @@
 import { native } from "./backend";
+import { handheld, worded } from "./device";
 import type { Job, JobStatus } from "./types";
 
 /** The order the status groups are listed in. */
@@ -34,7 +35,7 @@ export function statusText(j: Job) {
       preparing: "Preparing source",
       scheduled: "Waiting for download window",
       paused: "Paused",
-      completed: "Saved to disk",
+      completed: worded("Saved to disk", "Saved on this phone"),
       canceled: "Canceled",
     }[j.status];
   }
@@ -87,10 +88,10 @@ function episodeLine(j: Job) {
 export const qualityLine = (j: Job) => [episodeLine(j), j.quality].filter(Boolean).join(" · ");
 
 /** What the main control of a download does in its current state. */
-export function primaryAction(j: Job): "pause" | "retry" | "reveal" | "resume" | "start" {
+export function primaryAction(j: Job): "open" | "pause" | "retry" | "reveal" | "resume" | "start" {
   if (j.status === "active" || (native && j.status === "preparing")) return "pause";
   if (j.status === "failed") return "retry";
-  if (j.status === "completed") return "reveal";
+  if (j.status === "completed") return handheld ? "open" : "reveal";
   return j.status === "paused" ? "resume" : "start";
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download, RefreshCw } from "./icons";
 import { backend, native } from "./backend";
+import { handheld, worded } from "./device";
 import { preference, useSlice } from "./store";
 import { Presence } from "./motion";
 import { Banner, Button, Modal, SettingRow, Toggle } from "./ui";
@@ -60,34 +61,43 @@ export function UpdateSettings() {
   const working = busy || ["checking", "downloading", "installing"].includes(status.state);
   return (
     <>
-      <SettingRow title="App updates" description="Signed updates are checked before installation.">
-        <Button
-          disabled={
-            !native ||
-            working ||
-            ["unconfigured", "unsupported"].includes(status.state) ||
-            status.state === "loading"
-          }
-          onClick={() => void check()}
-        >
-          <RefreshCw size={15} />
-          {status.state === "checking" ? "Checking…" : "Check for updates"}
-        </Button>
-      </SettingRow>
-      <SettingRow
-        title="Check automatically"
-        description="Check at launch and once a day. Installation always asks you first."
-      >
-        <Toggle
-          label="Check automatically for updates"
-          checked={preferences.autoCheckUpdates !== false}
-          disabled={!native || ["unconfigured", "unsupported"].includes(status.state)}
-          onChange={(enabled) => preference("autoCheckUpdates", enabled)}
-        />
-      </SettingRow>
+      {!handheld && (
+        <>
+          <SettingRow
+            title="App updates"
+            description="Signed updates are checked before installation."
+          >
+            <Button
+              disabled={
+                !native ||
+                working ||
+                ["unconfigured", "unsupported"].includes(status.state) ||
+                status.state === "loading"
+              }
+              onClick={() => void check()}
+            >
+              <RefreshCw size={15} />
+              {status.state === "checking" ? "Checking…" : "Check for updates"}
+            </Button>
+          </SettingRow>
+          <SettingRow
+            title="Check automatically"
+            description="Check at launch and once a day. Installation always asks you first."
+          >
+            <Toggle
+              label="Check automatically for updates"
+              checked={preferences.autoCheckUpdates !== false}
+              disabled={!native || ["unconfigured", "unsupported"].includes(status.state)}
+              onChange={(enabled) => preference("autoCheckUpdates", enabled)}
+            />
+          </SettingRow>
+        </>
+      )}
       <Banner
         title={
-          status.state === "available" ? `Version ${status.version} is available` : "Update status"
+          status.state === "available"
+            ? `Version ${status.version} is available`
+            : worded("Update status", "How MoviBox is updated")
         }
       >
         <span role="status">{status.message}</span>

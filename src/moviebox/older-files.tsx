@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { native } from "./backend";
+import { worded } from "./device";
 import { Trash2 } from "./icons";
 import { amount, countLabel, fileName, resolution } from "./library-files";
 import { Presence } from "./motion";
@@ -28,7 +29,11 @@ async function moveToTrash(entry: LibraryEntry, file: OlderFile) {
       id: entry.id,
       olderId: file.id,
     })) as { trashed: boolean };
-    notify(trashed ? "Older file moved to the Trash." : "The older file was already gone.");
+    notify(
+      trashed
+        ? worded("Older file moved to the Trash.", "Older file deleted from this phone.")
+        : "The older file was already gone.",
+    );
   } catch {
     // runBackend has already told the user why the file was kept.
   }
@@ -57,12 +62,15 @@ export function OlderFiles({ entries }: { entries: LibraryEntry[] }) {
             {fileName(file.path)}
           </div>
           <small>
-            {`Replaced by the ${resolution(entry) || "newer"} file and kept on disk, so both exist.`}
+            {worded(
+              `Replaced by the ${resolution(entry) || "newer"} file and kept on disk, so both exist.`,
+              `Replaced by the ${resolution(entry) || "newer"} file and kept on this phone, so both take up space.`,
+            )}
           </small>
           <ActionGroup align="start">
             <Button disabled={entry.missing} onClick={() => setAsked({ entry, file })}>
               <Trash2 size={15} />
-              Move the older file to the Trash
+              {worded("Move the older file to the Trash", "Delete the older file")}
             </Button>
           </ActionGroup>
         </div>
@@ -71,9 +79,12 @@ export function OlderFiles({ entries }: { entries: LibraryEntry[] }) {
         {asked && (
           <Confirm
             key="Confirm"
-            title="Move the older file to the Trash?"
-            description={`${fileName(asked.file.path)} moves to the system Trash. The ${resolution(asked.entry) || "newer"} file stays in your Library.`}
-            confirm="Move to Trash"
+            title={worded("Move the older file to the Trash?", "Delete the older file?")}
+            description={worded(
+              `${fileName(asked.file.path)} moves to the system Trash. The ${resolution(asked.entry) || "newer"} file stays in your Library.`,
+              `${fileName(asked.file.path)} is deleted from this phone and cannot be brought back. The ${resolution(asked.entry) || "newer"} file stays in your Library.`,
+            )}
+            confirm={worded("Move to Trash", "Delete")}
             onClose={() => setAsked(null)}
             onConfirm={() => {
               setAsked(null);

@@ -1,5 +1,6 @@
 import { TitleArt, TitleMark } from "./artwork";
 import { openExternal } from "./backend";
+import { handheld } from "./device";
 import { Download, Maximize2, Play, X } from "./icons";
 import { MonitorButton } from "./monitoring-entry";
 import { Presence } from "./motion";
@@ -109,7 +110,9 @@ export function MovieInspector({
             </>
           )}
           {!search.loading && search.report && <SearchNotes report={search.report} />}
-          <FolderChoice value={download.destination} onChange={download.setDestination} />
+          {!handheld && (
+            <FolderChoice value={download.destination} onChange={download.setDestination} />
+          )}
         </div>
       </div>
       <div className="inspector-hint">

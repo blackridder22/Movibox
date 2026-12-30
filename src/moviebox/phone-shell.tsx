@@ -61,7 +61,7 @@ export function PhoneTopBar({
           type="button"
           className="phone-cap phone-icon"
           aria-label="Settings"
-          onClick={() => navigate("settings", "Providers")}
+          onClick={() => navigate("settings")}
         >
           <Settings size={18} />
         </button>

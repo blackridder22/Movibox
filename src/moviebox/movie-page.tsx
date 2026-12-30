@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { TitleArt, TitleMark } from "./artwork";
+import { handheld } from "./device";
 import { Shelf } from "./discover-home";
 import { ChevronRight, Download, Monitor } from "./icons";
 import { Presence } from "./motion";
@@ -127,9 +128,11 @@ export function MoviePage({ media, onMonitor }: { media: Media; onMonitor: (id: 
               {search.loading ? "Searching your sources…" : "No source to download yet."}
             </small>
           )}
-          <Field label="Save to">
-            <FolderChoice value={download.destination} onChange={download.setDestination} />
-          </Field>
+          {!handheld && (
+            <Field label="Save to">
+              <FolderChoice value={download.destination} onChange={download.setDestination} />
+            </Field>
+          )}
           <div className="drawer-actions">
             <Button
               variant="primary"

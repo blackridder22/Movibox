@@ -1,4 +1,5 @@
 import { Compass, Copy, ExternalLink, FolderOpen, Trash2, Warning } from "./icons";
+import { handheld } from "./device";
 import { finishedLabel, parseEvent, sourceLabel, statusLabel } from "./history-entries";
 import { catalog, mediaById } from "./model";
 import { navigate } from "./routing";
@@ -140,9 +141,11 @@ export function HistoryInspector({
               <ExternalLink size={16} />
               Open file
             </Button>
-            <IconButton label="Reveal in folder" onClick={() => onFile("reveal")}>
-              <FolderOpen size={17} />
-            </IconButton>
+            {!handheld && (
+              <IconButton label="Reveal in folder" onClick={() => onFile("reveal")}>
+                <FolderOpen size={17} />
+              </IconButton>
+            )}
             {entry.status === "completed" && (
               <SubtitleButton
                 id={entry.jobId}

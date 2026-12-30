@@ -7,6 +7,7 @@ import {
 } from "./motion";
 import { motion } from "motion/react";
 import { native } from "./backend";
+import { handheld, windowed } from "./device";
 import { startBackend } from "./store";
 import { Button, Empty } from "./ui";
 import { Sidebar } from "./sidebar";
@@ -48,7 +49,7 @@ export function MovieBox() {
   return (
     <MotionProvider>
       <IconStyleProvider style={preferences.iconStyle}>
-        <div className={native ? "desktop-window" : "browser-window"}>
+        <div className={windowed ? "desktop-window" : "browser-window"}>
           <WindowChrome />
           <div className="window-body">
             {ready ? (
@@ -114,15 +115,18 @@ function MovieBoxContent() {
     const media = window.matchMedia("(prefers-color-scheme: light)");
     const apply = () => {
       const light = p.theme === "Light" || (p.theme === "System" && media.matches);
-      void invoke("moviebox_set_icon_theme", { theme: light ? "light" : "dark" }).catch(() =>
-        notify("The Dock icon could not update. The default app icon is still available."),
-      );
+      void invoke("moviebox_set_icon_theme", { theme: light ? "light" : "dark" }).catch(() => {
+        // On a phone the call colors the status bar, and there is no Dock icon to report on.
+        if (!handheld)
+          notify("The Dock icon could not update. The default app icon is still available.");
+      });
     };
     apply();
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [p.theme]);
   useLayoutEffect(() => {
+    if (handheld) return;
     const media = window.matchMedia("(prefers-color-scheme: light)");
     const cursor = createCursorController(document.documentElement);
     const apply = () => {

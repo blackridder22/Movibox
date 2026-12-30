@@ -280,6 +280,26 @@ export function Popover({
     </PopoverPrimitive.Root>
   );
 }
+/** Whether a menu is open. It closes when the page changes or scrolls away from under it. */
+function useMenuState() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = () => setOpen(false);
+    const scrolled = (event: Event) => {
+      // A menu taller than a small screen scrolls inside itself.
+      if (event.target instanceof Element && event.target.closest(".choice-menu")) return;
+      dismiss();
+    };
+    window.addEventListener("hashchange", dismiss);
+    window.addEventListener("scroll", scrolled, true);
+    return () => {
+      window.removeEventListener("hashchange", dismiss);
+      window.removeEventListener("scroll", scrolled, true);
+    };
+  }, [open]);
+  return [open, setOpen] as const;
+}
 export function Actions({
   items,
   label = "More actions",
@@ -289,17 +309,7 @@ export function Actions({
   label?: string;
   children?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = () => setOpen(false);
-    window.addEventListener("hashchange", dismiss);
-    window.addEventListener("scroll", dismiss, true);
-    return () => {
-      window.removeEventListener("hashchange", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
-    };
-  }, [open]);
+  const [open, setOpen] = useMenuState();
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
       <Menu.Trigger
@@ -331,17 +341,7 @@ export function Actions({
   );
 }
 export function ContextActions({ items, children }: { items: MenuAction[]; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = () => setOpen(false);
-    window.addEventListener("hashchange", dismiss);
-    window.addEventListener("scroll", dismiss, true);
-    return () => {
-      window.removeEventListener("hashchange", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
-    };
-  }, [open]);
+  const [open, setOpen] = useMenuState();
   return (
     <ContextMenu.Root open={open} onOpenChange={setOpen}>
       <ContextMenu.Trigger className="context-trigger">{children}</ContextMenu.Trigger>

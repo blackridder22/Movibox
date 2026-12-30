@@ -13,6 +13,7 @@ import { StageBar } from "./stage";
 import { TraktSettings } from "./trakt-settings";
 import { SourcesSettings } from "./sources-settings";
 import { backend, native } from "./backend";
+import { handheld, os, worded } from "./device";
 import { LogsDialog } from "./activity";
 import { runBackend } from "./store";
 import { Presence } from "./motion";
@@ -21,7 +22,10 @@ import { useEffect, useState } from "react";
 import { Copy, Download, ExternalLink, iconStyles, Search, X } from "./icons";
 import { BrandMark } from "./brand";
 import { defaultPreferences } from "./model";
-import { navigate, routeParam } from "./routing";
+import { usePhone } from "./phone";
+import { PhoneSettingsList, PhoneSettingsSection } from "./phone-settings";
+import { PhoneStorage } from "./phone-storage";
+import { leaveTo, navigate, routeParam } from "./routing";
 import { demoHandoff, notify, preference, resetDemo, updateDemo, useSlice } from "./store";
 import { ScheduleModal } from "./schedule-editor";
 import { describeSchedule } from "./schedule";
@@ -45,10 +49,90 @@ import type { Preferences, Scenario } from "./types";
 export { settingsSections };
 export function Settings({ section, onFeedback }: { section?: string; onFeedback: () => void }) {
   const active = settingsSections.includes(section ?? "") ? section! : "Providers";
+  const phone = usePhone();
   const [query, setQuery] = useState("");
   const found = matchingSections(query);
   const inspected =
     active === "Providers" && providers.find((item) => item.id === routeParam("provider"))?.id;
+  const content = (
+    <div
+      key={active}
+      role="region"
+      aria-label={`${active} settings`}
+      tabIndex={0}
+      className={`settings-content ${["Appearance", "Shortcuts", "Notifications"].includes(active) ? "settings-content-compact" : ""}`}
+    >
+      {active === "Providers" ? (
+        <ProviderAccounts />
+      ) : active === "Sources & add-ons" ? (
+        <SourcesSettings />
+      ) : active === "Subtitles" ? (
+        <SubtitleSettings />
+      ) : active === "Catalog" ? (
+        <CatalogSettings />
+      ) : active === "Trakt" ? (
+        <TraktSettings />
+      ) : active === "Media server" ? (
+        <MediaServerSettings />
+      ) : active === "Storage" ? (
+        <StorageSettings />
+      ) : active === "Backup & restore" ? (
+        <BackupSettings />
+      ) : active === "Downloads" ? (
+        <DownloadSettings />
+      ) : active === "Scheduling" ? (
+        <SchedulingSettings />
+      ) : active === "Appearance" ? (
+        <AppearanceSettings />
+      ) : active === "Shortcuts" ? (
+        <ShortcutSettings />
+      ) : active === "Notifications" ? (
+        <NotificationSettings />
+      ) : active === "Feedback" ? (
+        <FeedbackSettings onFeedback={onFeedback} />
+      ) : active === "Updates" ? (
+        <>
+          <Intro
+            title="Updates"
+            description={worded(
+              `MoviBox ${__APP_VERSION__} · Check automatically and review before installing.`,
+              `MoviBox ${__APP_VERSION__} is installed on this phone.`,
+            )}
+          />
+          <UpdateSettings />
+        </>
+      ) : active === "Privacy & legal" ? (
+        <PolicySettings />
+      ) : (
+        <AboutSettings />
+      )}
+    </div>
+  );
+  const connection = (
+    <Presence>
+      {inspected && (
+        <Drawer
+          key="connection"
+          bare
+          title="Connection"
+          onClose={() => leaveTo("settings", "Providers")}
+        >
+          <ProviderConnection id={inspected} onClose={() => leaveTo("settings", "Providers")} />
+        </Drawer>
+      )}
+    </Presence>
+  );
+  if (phone)
+    return (
+      <>
+        {section && settingsSections.includes(section) ? (
+          <PhoneSettingsSection name={active}>{content}</PhoneSettingsSection>
+        ) : (
+          <PhoneSettingsList />
+        )}
+        {connection}
+      </>
+    );
   return (
     <>
       <section className="page settings-page">
@@ -91,69 +175,10 @@ export function Settings({ section, onFeedback }: { section?: string; onFeedback
             ))}
             {!found.length && <p className="muted">No settings match “{query.trim()}”.</p>}
           </nav>
-          <div
-            key={active}
-            role="region"
-            aria-label={`${active} settings`}
-            tabIndex={0}
-            className={`settings-content ${["Appearance", "Shortcuts", "Notifications"].includes(active) ? "settings-content-compact" : ""}`}
-          >
-            {active === "Providers" ? (
-              <ProviderAccounts />
-            ) : active === "Sources & add-ons" ? (
-              <SourcesSettings />
-            ) : active === "Subtitles" ? (
-              <SubtitleSettings />
-            ) : active === "Catalog" ? (
-              <CatalogSettings />
-            ) : active === "Trakt" ? (
-              <TraktSettings />
-            ) : active === "Media server" ? (
-              <MediaServerSettings />
-            ) : active === "Storage" ? (
-              <StorageSettings />
-            ) : active === "Backup & restore" ? (
-              <BackupSettings />
-            ) : active === "Downloads" ? (
-              <DownloadSettings />
-            ) : active === "Scheduling" ? (
-              <SchedulingSettings />
-            ) : active === "Appearance" ? (
-              <AppearanceSettings />
-            ) : active === "Shortcuts" ? (
-              <ShortcutSettings />
-            ) : active === "Notifications" ? (
-              <NotificationSettings />
-            ) : active === "Feedback" ? (
-              <FeedbackSettings onFeedback={onFeedback} />
-            ) : active === "Updates" ? (
-              <>
-                <Intro
-                  title="Updates"
-                  description={`MoviBox ${__APP_VERSION__} · Check automatically and review before installing.`}
-                />
-                <UpdateSettings />
-              </>
-            ) : active === "Privacy & legal" ? (
-              <PolicySettings />
-            ) : (
-              <AboutSettings />
-            )}
-          </div>
+          {content}
         </div>
       </section>
-      <Presence>
-        {inspected && (
-          <Drawer
-            key="connection"
-            bare
-            title="Connection"
-            onClose={() => navigate("settings", "Providers")}
-          >
-            <ProviderConnection id={inspected} onClose={() => navigate("settings", "Providers")} />
-          </Drawer>
-        )}
-      </Presence>
+      {connection}
     </>
   );
 }
@@ -295,18 +320,25 @@ function StorageSettings() {
     <>
       <Intro
         title="Storage"
-        description="Choose where files live and how MoviBox organizes them."
+        description={worded(
+          "Choose where files live and how MoviBox organizes them.",
+          "See where your videos are kept and how MoviBox organizes them.",
+        )}
       />
-      <SettingRow title="Library location" description={`Current location: ${p.folder}`}>
-        <FolderChoice
-          actionText="Change folder"
-          value={p.folder}
-          onChange={(v) => {
-            preference("folder", v);
-            if (!native) notify("Demo destination changed. No folder was created.");
-          }}
-        />
-      </SettingRow>
+      {handheld ? (
+        <PhoneStorage folder={p.folder} />
+      ) : (
+        <SettingRow title="Library location" description={`Current location: ${p.folder}`}>
+          <FolderChoice
+            actionText="Change folder"
+            value={p.folder}
+            onChange={(v) => {
+              preference("folder", v);
+              if (!native) notify("Demo destination changed. No folder was created.");
+            }}
+          />
+        </SettingRow>
+      )}
       <div className="storage-usage">
         <small>
           {native
@@ -327,14 +359,20 @@ function StorageSettings() {
       {(native
         ? Boolean(storageError)
         : scenario === "storage-error" || p.folder.includes("External")) && (
-        <Banner title="Destination unavailable" tone="error">
-          Reconnect the drive or choose a local folder before downloading.
+        <Banner title={worded("Destination unavailable", "Storage unavailable")} tone="error">
+          {worded(
+            "Reconnect the drive or choose a local folder before downloading.",
+            "MoviBox could not read its storage on this phone. Close MoviBox, open it again, then retry.",
+          )}
         </Banner>
       )}
       <TextPreference
         name="movieFolder"
         title="Movie folder"
-        description="New movies are saved below the library location."
+        description={worded(
+          "New movies are saved below the library location.",
+          "New movies are saved in this folder inside MoviBox’s storage.",
+        )}
       />
       <TextPreference
         name="seriesFolder"
@@ -350,7 +388,10 @@ function StorageSettings() {
       <NumberPreference
         name="reserve"
         title="Keep free space (GB)"
-        description="Stop new transfers before the disk gets too full."
+        description={worded(
+          "Stop new transfers before the disk gets too full.",
+          "Stop new transfers before the phone gets too full.",
+        )}
         min={1}
         max={1000}
       />
@@ -359,11 +400,15 @@ function StorageSettings() {
         title="Clean up temporary files"
         description="Remove temporary files after a successful transfer."
       />
-      <ActionGroup>
-        <Button onClick={() => (native ? checkStorage() : demoHandoff("Check folder permissions"))}>
-          Check folder permissions
-        </Button>
-      </ActionGroup>
+      {!handheld && (
+        <ActionGroup>
+          <Button
+            onClick={() => (native ? checkStorage() : demoHandoff("Check folder permissions"))}
+          >
+            Check folder permissions
+          </Button>
+        </ActionGroup>
+      )}
     </>
   );
 }
@@ -442,25 +487,37 @@ function SchedulingSettings() {
         description="Checks can still run outside this window."
         options={["Any time", "Overnight · 00:00–07:00", "Evening · 18:00–23:00"]}
       />
-      <TogglePreference
-        name="autoStart"
-        title="Start MoviBox at sign-in"
-        description="Resume scheduled checks after you sign in to this device."
-      />
-      <TogglePreference
-        name="background"
-        title="Keep running when the window closes"
-        description="Downloads and scheduled checks continue in the background. Reopen the app from the Dock or taskbar."
-      />
+      {!handheld && (
+        <>
+          <TogglePreference
+            name="autoStart"
+            title="Start MoviBox at sign-in"
+            description="Resume scheduled checks after you sign in to this device."
+          />
+          <TogglePreference
+            name="background"
+            title="Keep running when the window closes"
+            description="Downloads and scheduled checks continue in the background. Reopen the app from the Dock or taskbar."
+          />
+        </>
+      )}
       <TogglePreference
         name="catchUp"
         title="Run missed checks when the app starts"
         description="Run one catch-up check per rule, without replaying every missed time."
       />
-      <Banner title="Sleeping or quit applications cannot check">
-        {native
-          ? "The native scheduler keeps running while the app is open, even with its window hidden. Enable launch at sign-in to restart it when you log in. Quit apps and sleeping devices cannot run checks."
-          : "These preferences are saved for the future desktop adapter. No background tasks run in this preview."}
+      <Banner
+        title={worded(
+          "Sleeping or quit applications cannot check",
+          "What keeps running when you leave MoviBox",
+        )}
+      >
+        {worded(
+          native
+            ? "The native scheduler keeps running while the app is open, even with its window hidden. Enable launch at sign-in to restart it when you log in. Quit apps and sleeping devices cannot run checks."
+            : "These preferences are saved for the future desktop adapter. No background tasks run in this preview.",
+          "Downloads keep running in the background and with the screen off, and a notification says so. Swiping MoviBox away from the recent apps stops them; they resume when you open it again. Android 15 and later allow this for about six hours a day. Checks need MoviBox open: when you leave it and nothing is downloading, the phone can pause it, and checks wait until you come back.",
+        )}
       </Banner>
       <Presence>
         {custom && (
@@ -548,11 +605,13 @@ function AppearanceSettings() {
         title="Interface shadows"
         description="Add subtle depth to popovers and dialogs."
       />
-      <TogglePreference
-        name="customCursor"
-        title="MoviBox cursor"
-        description="Use filled cursors that follow your theme. Resize cursors stay standard."
-      />
+      {!handheld && (
+        <TogglePreference
+          name="customCursor"
+          title="MoviBox cursor"
+          description="Use filled cursors that follow your theme. Resize cursors stay standard."
+        />
+      )}
       <SelectPreference
         name="motion"
         title="Motion"
@@ -757,6 +816,8 @@ async function exportReport(includePaths: boolean) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   notify("Report exported locally. Nothing was sent.");
 }
+const appName = os === "android" ? "Android app" : os === "ios" ? "iOS app" : "Desktop app";
+
 function AboutSettings() {
   const scenario = useSlice("scenario");
   const preferences = useSlice("preferences");
@@ -775,7 +836,8 @@ function AboutSettings() {
         <div>
           <h3>MoviBox</h3>
           <p>
-            Desktop app · {__APP_VERSION__}
+            {`${appName} · `}
+            {__APP_VERSION__}
             {!native && " UI preview"}
           </p>
         </div>
@@ -800,7 +862,7 @@ function AboutSettings() {
           <dd>{native ? "Native service running" : "Not connected to preview"}</dd>
         </div>
         <div>
-          <dt>Library folder</dt>
+          <dt>{worded("Library folder", "Videos are kept in")}</dt>
           <dd>{native ? preferences.folder : "Demo destination · not verified"}</dd>
         </div>
       </dl>
@@ -874,7 +936,9 @@ function AboutSettings() {
           </SettingRow>
           <ActionGroup align="start">
             <Button onClick={() => navigate("setup")}>Preview first-run setup</Button>
-            <Button onClick={() => setModal("tray")}>Preview menu bar controls</Button>
+            {!handheld && (
+              <Button onClick={() => setModal("tray")}>Preview menu bar controls</Button>
+            )}
             <Button
               variant="ghost"
               onClick={() => {

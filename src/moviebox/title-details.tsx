@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, Star } from "./icons";
+import { ArrowLeft, ChevronLeft, ChevronRight, Star } from "./icons";
+import { usePhone } from "./phone";
 import { runtimeLabel } from "./titles";
 import { IconButton } from "./ui";
 import type { Media } from "./types";
@@ -27,6 +28,14 @@ export function TitleMeta({ media, lead }: { media: Media; lead?: string }) {
 
 // Back and forward follow the window history, so a title opened from search returns to its results.
 export function HistoryButtons() {
+  const phone = usePhone();
+  if (phone)
+    return (
+      <button type="button" className="phone-cap phone-back" onClick={() => window.history.back()}>
+        <ArrowLeft size={18} />
+        Back
+      </button>
+    );
   return (
     <>
       <IconButton label="Back" onClick={() => window.history.back()}>

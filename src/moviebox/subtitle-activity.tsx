@@ -2,7 +2,7 @@ import "./subtitles.css";
 import { useMemo, useState } from "react";
 import { backend, native } from "./backend";
 import { Presence } from "./motion";
-import { navigate, routeParam, useRoute } from "./routing";
+import { leaveTo, navigate, routeParam, useRoute } from "./routing";
 import { refreshBackend, updateDemo, useSlice } from "./store";
 import { SubtitlePanel } from "./subtitle-panel";
 import { languageName } from "./subtitle-search";
@@ -86,7 +86,7 @@ export function SubtitleActivity() {
   return (
     <>
       {route.detail === "subtitles" && (
-        <Drawer inspector title="Subtitles" onClose={() => navigate("downloads")}>
+        <Drawer inspector title="Subtitles" onClose={() => leaveTo("downloads")}>
           <div className="drawer-content">
             <p className="muted">
               MoviBox looks for subtitles in the background after a download finishes, and keeps

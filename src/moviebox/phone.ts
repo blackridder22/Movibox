@@ -45,3 +45,15 @@ export function useSwipe(onStep: (step: 1 | -1) => void) {
     },
   };
 }
+
+/**
+ * Keeps the field being typed in visible inside a sheet. The phone's keyboard makes the window
+ * shorter, which can leave the field below the part of the sheet that is still shown.
+ */
+export function keepFieldInView() {
+  window.addEventListener("resize", () => {
+    const field = document.activeElement;
+    if (field?.matches("input, textarea") && field.closest("[role=dialog]"))
+      field.scrollIntoView({ block: "center" });
+  });
+}

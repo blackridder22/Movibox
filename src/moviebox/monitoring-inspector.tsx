@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { native } from "./backend";
+import { handheld, worded } from "./device";
 import {
   ArrowDownToLine,
   Captions,
@@ -330,14 +331,16 @@ export function RuleInspector({
             >
               Checks: {cadence}
             </KeyRow>
-            <KeyRow
-              icon={<Folder size={15} />}
-              trailing={<ChevronDown size={13} />}
-              label={`Save to: ${rule.destination}. Edit monitor`}
-              onClick={onEdit}
-            >
-              <span title={rule.destination}>{rule.destination}</span>
-            </KeyRow>
+            {!handheld && (
+              <KeyRow
+                icon={<Folder size={15} />}
+                trailing={<ChevronDown size={13} />}
+                label={`Save to: ${rule.destination}. Edit monitor`}
+                onClick={onEdit}
+              >
+                <span title={rule.destination}>{rule.destination}</span>
+              </KeyRow>
+            )}
           </div>
           <Options>
             <Option label="Monitor on">
@@ -352,9 +355,17 @@ export function RuleInspector({
               />
             </Option>
             {rule.upgrade && (
-              <Option label="Move the replaced file to the Trash">
+              <Option
+                label={worded(
+                  "Move the replaced file to the Trash",
+                  "Delete the replaced file from this phone",
+                )}
+              >
                 <Toggle
-                  label="Move the replaced file to the Trash"
+                  label={worded(
+                    "Move the replaced file to the Trash",
+                    "Delete the replaced file from this phone",
+                  )}
                   checked={!!rule.trashReplaced}
                   disabled={checking}
                   onChange={(trashReplaced) => save({ trashReplaced })}

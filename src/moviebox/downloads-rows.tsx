@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { native } from "./backend";
+import { handheld } from "./device";
 import {
   amounts,
   percent,
@@ -23,6 +24,7 @@ import {
   X,
 } from "./icons";
 import { mediaById } from "./model";
+import { usePhone } from "./phone";
 import { navigate } from "./routing";
 import { ListRow, RowActions, RowMain, RowProgress } from "./stage";
 import { demoHandoff, runBackend } from "./store";
@@ -31,6 +33,7 @@ import type { Bundle, DownloadHistoryEntry, Job } from "./types";
 import { Actions, Button, CheckBox, IconButton, type MenuAction } from "./ui";
 
 const actionLabels = {
+  open: "Play",
   pause: "Pause",
   retry: "Retry",
   reveal: "Reveal",
@@ -97,10 +100,13 @@ export function JobRow({
   onPrimary,
   onRemove,
   items,
+  picking = false,
 }: {
   job: Job;
   open: boolean;
   checked: boolean;
+  /** Rows are being picked on the phone: a tap anywhere on the row picks it. */
+  picking?: boolean;
   onCheck: (checked: boolean) => void;
   onPrimary: () => void;
   onRemove: () => void;
@@ -108,8 +114,9 @@ export function JobRow({
 }) {
   const action = primaryAction(job);
   const label = `${actionLabels[action]} ${job.label}`;
+  const phone = usePhone();
   return (
-    <ListRow selected={open}>
+    <ListRow selected={open || (picking && checked)}>
       <span className="list-row-select">
         <CheckBox label={`Select ${job.label}`} checked={checked} onChange={onCheck} />
       </span>
@@ -117,8 +124,8 @@ export function JobRow({
         title={job.label}
         subtitle={qualityLine(job)}
         poster={mediaById(job.mediaId).poster ?? ""}
-        label={`View ${job.label}`}
-        onOpen={() => navigate("downloads", job.id)}
+        label={picking ? `${checked ? "Leave out" : "Pick"} ${job.label}` : `View ${job.label}`}
+        onOpen={() => (picking ? onCheck(!checked) : navigate("downloads", job.id))}
       />
       <JobProgress job={job} />
       <RowActions>
@@ -132,9 +139,12 @@ export function JobRow({
             {action === "pause" ? <Pause size={16} /> : <Play size={16} />}
           </IconButton>
         )}
-        <IconButton label={`Remove ${job.label}`} onClick={onRemove}>
-          <X size={16} />
-        </IconButton>
+        {/* On the phone removing is in the menu, which leaves room for the title. */}
+        {!phone && (
+          <IconButton label={`Remove ${job.label}`} onClick={onRemove}>
+            <X size={16} />
+          </IconButton>
+        )}
         <Actions label={`Actions for ${job.label}`} items={items} />
       </RowActions>
     </ListRow>
@@ -230,13 +240,15 @@ export function FinishedRow({ entry }: { entry: DownloadHistoryEntry }) {
         >
           <Play size={16} />
         </IconButton>
-        <IconButton
-          label={`Reveal ${entry.label} in folder`}
-          disabled={!entry.fileExists}
-          onClick={() => fileAction(entry, "reveal")}
-        >
-          <FolderOpen size={16} />
-        </IconButton>
+        {!handheld && (
+          <IconButton
+            label={`Reveal ${entry.label} in folder`}
+            disabled={!entry.fileExists}
+            onClick={() => fileAction(entry, "reveal")}
+          >
+            <FolderOpen size={16} />
+          </IconButton>
+        )}
         {entry.fileExists && (
           <SubtitleButton id={entry.jobId} video={entry.label} series={!!entry.episodes.length} />
         )}

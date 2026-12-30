@@ -1,8 +1,10 @@
 import { useState, type CSSProperties } from "react";
 import { TitleArt, TitleMark } from "./artwork";
 import { native } from "./backend";
+import { handheld, worded } from "./device";
 import { Check, ChevronRight, Download, Folder, Play, Trash2 } from "./icons";
 import { amount, countLabel, episodeCount, resolution, totalSize } from "./library-files";
+import { usePhone } from "./phone";
 import { navigate } from "./routing";
 import { demoHandoff, runBackend, setWatched } from "./store";
 import { FindSubtitles, SubtitleStatus } from "./subtitles";
@@ -51,6 +53,7 @@ export function LibrarySeries({
   onMark: (entries: LibraryEntry[], watched: boolean) => void;
   onRemove: RequestRemoval;
 }) {
+  const phone = usePhone();
   const [season, setSeason] = useState(`Season ${entry.season ?? 1}`);
   const seasonNumber = Number(season.replace("Season ", ""));
   const seasonEntries = entries.filter((file) => file.season === seasonNumber);
@@ -111,10 +114,12 @@ export function LibrarySeries({
             <span className="library-bar-label">Download Season {nextSeason}</span>
           </Button>
         )}
-        <Button variant="ghost" aria-label="Show series folder" onClick={revealSeason}>
-          <Folder size={15} />
-          <span className="library-bar-label">Show series folder</span>
-        </Button>
+        {!handheld && (
+          <Button variant="ghost" aria-label="Show series folder" onClick={revealSeason}>
+            <Folder size={15} />
+            <span className="library-bar-label">Show series folder</span>
+          </Button>
+        )}
         <Actions label={`Library actions for ${media.title}`} items={actions} />
       </header>
       <div className="title-hero enter">
@@ -162,7 +167,10 @@ export function LibrarySeries({
         </div>
         <Banner title="Your local episodes">
           {native
-            ? "Available episodes are verified against the files on disk. Right-click any episode for watch controls."
+            ? worded(
+                `Available episodes are verified against the files on disk. ${phone ? "Each episode's menu holds its" : "Right-click any episode for"} watch controls.`,
+                "Available episodes are checked against the files on this phone. Each episode's menu holds its watch controls.",
+              )
             : "These are demo entries; file actions do not access your disk."}
         </Banner>
         <div>
@@ -173,29 +181,28 @@ export function LibrarySeries({
               : seasonNumber === entry.season && entry.episodes.includes(episode.episode);
             const watched = watchedEpisode(media.id, seasonNumber, episode.episode);
             const open = () => openFile(file?.id, "Open episode");
+            const items: MenuAction[] = [
+              {
+                label: watched ? "Mark episode unwatched" : "Mark episode watched",
+                run: () =>
+                  setWatched({
+                    mediaId: media.id,
+                    season: seasonNumber,
+                    episodes: [episode.episode],
+                    watched: !watched,
+                  }),
+              },
+              { label: "Open episode", disabled: !exists, run: open },
+            ];
             return (
-              <ContextActions
-                key={`${seasonNumber}-${episode.episode}`}
-                items={[
-                  {
-                    label: watched ? "Mark episode unwatched" : "Mark episode watched",
-                    run: () =>
-                      setWatched({
-                        mediaId: media.id,
-                        season: seasonNumber,
-                        episodes: [episode.episode],
-                        watched: !watched,
-                      }),
-                  },
-                  { label: "Open episode", disabled: !exists, run: open },
-                ]}
-              >
+              <ContextActions key={`${seasonNumber}-${episode.episode}`} items={items}>
                 <EpisodeRow
                   number={episode.episode}
                   title={episode.title}
                   file={exists ? file : undefined}
                   subtitles={file?.subtitles}
                   watched={watched}
+                  actions={phone || handheld ? items : undefined}
                   onOpen={open}
                 />
               </ContextActions>
@@ -224,7 +231,7 @@ export function LibrarySeries({
             onClick={() => onRemove(seasonEntries, `${media.title} · ${season}`, true, true)}
           >
             <Trash2 size={15} />
-            Watched & move to Trash…
+            {worded("Watched & move to Trash…", "Watched & delete files…")}
           </Button>
         </ActionGroup>
       </ActionGroup>
@@ -238,6 +245,7 @@ function EpisodeRow({
   file,
   subtitles,
   watched,
+  actions,
   onOpen,
 }: {
   number: number;
@@ -246,6 +254,8 @@ function EpisodeRow({
   file?: LibraryEntry;
   subtitles: LibraryEntry["subtitles"];
   watched: boolean;
+  /** The context menu's actions as a visible menu, for screens without a right-click. */
+  actions?: MenuAction[];
   onOpen: () => void;
 }) {
   return (
@@ -269,11 +279,15 @@ function EpisodeRow({
           variant="ghost"
           disabled={!file}
           aria-label={`Open episode ${number}`}
-          title="Open this episode in your default media player"
+          title={worded(
+            "Open this episode in your default media player",
+            "Open this episode in a player app",
+          )}
           onClick={onOpen}
         >
           <Play size={15} />
         </Button>
+        {actions && <Actions label={`Actions for episode ${number}`} items={actions} />}
       </ActionGroup>
     </div>
   );

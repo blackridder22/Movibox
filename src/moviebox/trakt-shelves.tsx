@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { TitleArt } from "./artwork";
 import { backend, native } from "./backend";
+import { worded } from "./device";
 import { continueWatching, episodeCode, type ContinueEntry } from "./continue-watching";
 import { Shelf } from "./discover-home";
 import { Monitor, Plus } from "./icons";
@@ -354,9 +355,10 @@ function MonitorAll({
       }
     >
       <p className="muted">
-        {quality}, {language}, saved to {folder}. A movie is downloaded when a release matches; a
-        series gets its new episodes as they air, not the ones already out. MoviBox checks{" "}
-        {scheduleSentence({ frequency, cron, timezone })} while it is running.
+        {quality}, {language}, {worded(`saved to ${folder}`, "saved on this phone")}. A movie is
+        downloaded when a release matches; a series gets its new episodes as they air, not the ones
+        already out. MoviBox checks {scheduleSentence({ frequency, cron, timezone })} while it is
+        running.
         {existing > 0 &&
           ` ${count(existing, "title")} already ${existing === 1 ? "has" : "have"} a monitor and will not change.`}
       </p>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { backend, useBackgroundSearch, type SourceSearchReport } from "./backend";
+import { worded } from "./device";
 import { navigate } from "./routing";
 import { SearchNotes } from "./source-list";
 import { describeSource, failureLine, mergeReports } from "./source-rows";
@@ -222,9 +223,10 @@ export function BundleReview({
         ))}
         {pending.length > 0 && (
           <p className="muted">
-            Preparing can make your debrid account fetch a whole release. Queue and wait carries on
-            in the background, even after a restart. Only the episodes you selected are saved to
-            your folder.
+            {worded(
+              "Preparing can make your debrid account fetch a whole release. Queue and wait carries on in the background, even after a restart. Only the episodes you selected are saved to your folder.",
+              "Preparing can make your debrid account fetch a whole release. Queue and wait carries on after a restart. Only the episodes you selected are saved on this phone.",
+            )}
           </p>
         )}
         <div className="episode-matches">

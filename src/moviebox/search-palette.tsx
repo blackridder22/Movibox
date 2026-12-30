@@ -3,6 +3,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { usePresence } from "motion/react";
 import { ChevronRight, History, Search, X } from "./icons";
 import { Artwork } from "./artwork";
+import { usePhone } from "./phone";
 import { navigate } from "./routing";
 import { clearRecentSearches, recordRecentSearch, removeRecentSearch, useSlice } from "./store";
 import { matchesQuery, mergeTitles, ofKind, useTitles } from "./titles";
@@ -99,6 +100,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   const [present, safeToRemove] = usePresence();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const phone = usePhone();
   const deferredQuery = useDeferredValue(query);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -179,6 +181,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
                 }}
               />
               <kbd>Esc</kbd>
+              {phone && <Dialog.Close className="button ghost">Cancel</Dialog.Close>}
             </div>
             <div className="palette-list" id="moviebox-search-list" role="listbox" ref={listRef}>
               {searching ? (

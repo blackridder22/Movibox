@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
+import { handheld } from "./device";
 import { useFreeSpace } from "./download-readings";
+import { Folder } from "./icons";
 import { cachedCount, filterSources, phoneSource, sourceFilters } from "./phone-labels";
 import { moveFocus } from "./radio-keys";
 import { SourceStatus, SourceWarnings } from "./source-list";
@@ -29,7 +31,14 @@ export function PhoneSaveRow({
   const free = useFreeSpace(useSlice("preferences").folder, useSlice("library").length);
   return (
     <div className="phone-save">
-      <FolderChoice value={value} onChange={onChange} />
+      {handheld ? (
+        <span className="phone-save-here">
+          <Folder size={16} />
+          Saved on this phone
+        </span>
+      ) : (
+        <FolderChoice value={value} onChange={onChange} />
+      )}
       {free !== undefined && <span className="phone-mono">{Math.round(free)} GB free</span>}
     </div>
   );

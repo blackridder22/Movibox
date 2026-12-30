@@ -1,4 +1,5 @@
 import { useSlice } from "./store";
+import { worded } from "./device";
 import { Banner, SettingRow, Tabs, Toggle } from "./ui";
 import { pictureNames, targetLabel, targetsAbove, type Picture } from "./upgrades";
 import type { LibraryEntry, Media, Rule } from "./types";
@@ -70,8 +71,14 @@ export function UpgradeFields({
               ? `Each episode in your Library below ${target} is downloaded again in ${target}. `
               : `The ${target} file is downloaded next to the one you have. `}
             {rule.trashReplaced
-              ? "Once it is complete, your Library opens the new file and the older one moves to the system Trash. If the older file is outside your library folder or the new one looks incomplete, both stay."
-              : "Once it is complete, your Library opens the new file. The older one stays on disk until you move it to the Trash yourself."}
+              ? worded(
+                  "Once it is complete, your Library opens the new file and the older one moves to the system Trash. If the older file is outside your library folder or the new one looks incomplete, both stay.",
+                  "Once it is complete, your Library opens the new file and the older one is deleted from this phone. It cannot be brought back. If the new file looks incomplete, both stay.",
+                )
+              : worded(
+                  "Once it is complete, your Library opens the new file. The older one stays on disk until you move it to the Trash yourself.",
+                  "Once it is complete, your Library opens the new file. The older one stays on this phone until you delete it yourself.",
+                )}
             {" Titles you marked as watched are skipped."}
           </Banner>
           <SettingRow
@@ -94,12 +101,15 @@ export function UpgradeFields({
             />
           </SettingRow>
           <SettingRow
-            title="Move the replaced file to the Trash"
-            description={`Off keeps both files. You can still move the older one later from ${series ? "this monitor" : "the Library"}.`}
+            title={worded("Move the replaced file to the Trash", "Delete the replaced file")}
+            description={worded(
+              `Off keeps both files. You can still move the older one later from ${series ? "this monitor" : "the Library"}.`,
+              `When this is on, the older file is deleted from this phone and cannot be brought back. Off keeps both files. You can still delete the older one later from ${series ? "this monitor" : "the Library"}.`,
+            )}
           >
             <Toggle
               checked={!!rule.trashReplaced}
-              label="Move the replaced file to the Trash"
+              label={worded("Move the replaced file to the Trash", "Delete the replaced file")}
               onChange={(trashReplaced) => change({ trashReplaced })}
             />
           </SettingRow>

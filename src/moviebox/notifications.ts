@@ -84,7 +84,7 @@ export function testFeedback(answer: TestAnswer, enabled: boolean) {
     return {
       tone: "success" as const,
       title: "Test notification sent",
-      text: `Your desktop accepted it. If you did not see it, check Do Not Disturb in ${answer.where}.${off}`,
+      text: `${answer.system === "Android" ? "Android" : "Your desktop"} accepted it. If you did not see it, check Do Not Disturb in ${answer.where}.${off}`,
     };
   return {
     tone: "info" as const,

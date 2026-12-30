@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download, FolderOpen, Upload } from "./icons";
 import { backend, native } from "./backend";
+import { handheld, worded } from "./device";
 import { notify, refreshBackend } from "./store";
 import { Presence } from "./motion";
 import { Banner, Button, CheckBox, Field, Input, Modal, SettingRow } from "./ui";
@@ -49,6 +50,32 @@ export function BackupSettings() {
       setBusy(false);
     }
   };
+  const review = async (path: string) => {
+    const result = await backend<Preview>("backup.preview", { path });
+    setConfirmed(false);
+    setRestored(false);
+    setChoosing(false);
+    setPreview({ ...result, path });
+  };
+  const chooseFile = async () => {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const path = await open({
+      title: "Choose MoviBox backup",
+      multiple: false,
+      directory: false,
+      // Android would gray out a file type it does not know.
+      filters: handheld ? undefined : [{ name: "MoviBox backup", extensions: ["movibox-backup"] }],
+    });
+    return typeof path === "string" ? path : undefined;
+  };
+  const saveCopy = async () => {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const day = new Date().toLocaleDateString("sv");
+    const path = await save({ defaultPath: `MoviBox ${day}.movibox-backup` });
+    if (typeof path !== "string") return;
+    await backend("backup.export", { path });
+    notify("Copy saved.");
+  };
   return (
     <>
       <div className="settings-intro">
@@ -62,7 +89,10 @@ export function BackupSettings() {
       )}
       <SettingRow
         title="Create a backup"
-        description="Save in MoviBox’s recovery folder. Copy it to another disk to protect against device failure."
+        description={worded(
+          "Save in MoviBox’s recovery folder. Copy it to another disk to protect against device failure.",
+          "Saved in MoviBox’s own storage on this phone. Then use Save a copy… to keep one in Files, Drive or another place, in case you lose the phone.",
+        )}
       >
         <Button
           disabled={!native || busy}
@@ -71,7 +101,10 @@ export function BackupSettings() {
               const result = await backend<Preview & { path: string }>("backup.create");
               setLatest(result);
               notify(
-                "Backup saved in Recovery copies. Copy it to another disk for device recovery.",
+                worded(
+                  "Backup saved in Recovery copies. Copy it to another disk for device recovery.",
+                  "Backup saved on this phone. Use Save a copy… to keep one somewhere else.",
+                ),
               );
             })
           }
@@ -85,17 +118,13 @@ export function BackupSettings() {
           title="Latest recovery copy"
           description={`Saved ${new Date(latest.createdAt).toLocaleString()} · ${latest.rules} rules · ${latest.library} library records`}
         >
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void perform(async () => {
-                const result = await backend<Preview>("backup.preview", { path: latest.path });
-                setConfirmed(false);
-                setRestored(false);
-                setPreview({ ...result, path: latest.path });
-              })
-            }
-          >
+          {handheld && (
+            <Button disabled={busy} onClick={() => void perform(saveCopy)}>
+              <Download size={15} />
+              Save a copy…
+            </Button>
+          )}
+          <Button disabled={busy} onClick={() => void perform(() => review(latest.path))}>
             <Upload size={15} />
             Review latest backup
           </Button>
@@ -108,8 +137,16 @@ export function BackupSettings() {
         <Button
           disabled={!native || busy}
           onClick={() => {
-            setError("");
-            setChoosing(true);
+            // A phone's file picker is the only way to name a backup, so it opens at once.
+            if (handheld)
+              void perform(async () => {
+                const path = await chooseFile();
+                if (path) await review(path);
+              });
+            else {
+              setError("");
+              setChoosing(true);
+            }
           }}
         >
           <Upload size={15} />
@@ -117,26 +154,29 @@ export function BackupSettings() {
         </Button>
       </SettingRow>
       <Banner title="What stays on this device">
-        Provider credentials, add-on and indexer connections, login registration, and download tasks
-        are not exported or replaced. Backups contain personal library information and are not
-        encrypted.
+        {worded(
+          "Provider credentials, add-on and indexer connections, login registration, and download tasks are not exported or replaced. Backups contain personal library information and are not encrypted.",
+          "Provider credentials, add-on and indexer connections, and download tasks are not exported or replaced. Backups contain personal library information and are not encrypted.",
+        )}
       </Banner>
-      <SettingRow
-        title="Recovery copies"
-        description="A safety backup is saved automatically before every restore."
-      >
-        <Button
-          disabled={!native || busy}
-          onClick={() =>
-            void perform(async () => {
-              await backend("backup.folder");
-            })
-          }
+      {!handheld && (
+        <SettingRow
+          title="Recovery copies"
+          description="A safety backup is saved automatically before every restore."
         >
-          <FolderOpen size={15} />
-          Open recovery folder
-        </Button>
-      </SettingRow>
+          <Button
+            disabled={!native || busy}
+            onClick={() =>
+              void perform(async () => {
+                await backend("backup.folder");
+              })
+            }
+          >
+            <FolderOpen size={15} />
+            Open recovery folder
+          </Button>
+        </SettingRow>
+      )}
       {error && !preview && !choosing && (
         <p role="alert" className="form-error">
           {error}
@@ -144,8 +184,10 @@ export function BackupSettings() {
       )}
       {restored && (
         <Banner title="Backup restored">
-          Your monitoring rules are paused. Review destinations and connections before resuming
-          them. Existing video files and download tasks were left untouched.
+          {worded(
+            "Your monitoring rules are paused. Review destinations and connections before resuming them. Existing video files and download tasks were left untouched.",
+            "Your monitoring rules are paused. Review your connections before resuming them. Existing video files and download tasks were left untouched.",
+          )}
         </Banner>
       )}
       <Presence>
@@ -166,16 +208,7 @@ export function BackupSettings() {
                 <Button
                   variant="primary"
                   disabled={busy || !backupPath.trim()}
-                  onClick={() =>
-                    void perform(async () => {
-                      const path = backupPath.trim();
-                      const result = await backend<Preview>("backup.preview", { path });
-                      setConfirmed(false);
-                      setRestored(false);
-                      setChoosing(false);
-                      setPreview({ ...result, path });
-                    })
-                  }
+                  onClick={() => void perform(() => review(backupPath.trim()))}
                 >
                   Review backup
                 </Button>
@@ -198,14 +231,8 @@ export function BackupSettings() {
               disabled={busy}
               onClick={() =>
                 void perform(async () => {
-                  const { open } = await import("@tauri-apps/plugin-dialog");
-                  const path = await open({
-                    title: "Choose MoviBox backup",
-                    multiple: false,
-                    directory: false,
-                    filters: [{ name: "MoviBox backup", extensions: ["movibox-backup"] }],
-                  });
-                  if (typeof path === "string") setBackupPath(path);
+                  const path = await chooseFile();
+                  if (path) setBackupPath(path);
                 })
               }
             >
@@ -277,8 +304,10 @@ export function BackupSettings() {
             </Banner>
             {preview.differentPlatform && (
               <Banner title="Different operating system">
-                The default download folder stays unchanged. Review restored rule destinations; file
-                paths are not translated between systems.
+                {worded(
+                  "The default download folder stays unchanged. Review restored rule destinations; file paths are not translated between systems.",
+                  "Videos stay on the device they were downloaded to. Before you resume a restored monitor, open its settings and save them once, so that it saves on this phone.",
+                )}
               </Banner>
             )}
             <label className="backup-confirmation">
