@@ -47,6 +47,7 @@ MoviBox is built with Tauri 2, React, TypeScript, and Rust.
 - `src-tauri/src/download.rs` performs resumable HTTP file transfer.
 - `src-tauri/src/torrent_engine.rs` resolves torrent sources for acquisition.
 - `harbor-core/` is the inherited Rust stream parsing and ranking crate.
+- `deadeye/` is the search engine's own crate: matching, judging, ranking and search reports, with no network or storage code.
 
 SQLite is the source of truth for jobs and automation rules. React renders native state; it does not own queue durability in local storage.
 

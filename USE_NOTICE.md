@@ -18,7 +18,7 @@ Automated monitoring, source searches, cloud preparation, downloads, and subtitl
 
 ## Independence and modified versions
 
-MoviBox is not affiliated with, sponsored by, or endorsed by Harbor, Stremio, TorBox, Real-Debrid, TMDB, OpenSubtitles, Tally, Airtable, or other third-party services. Names, marks, metadata, and artwork remain subject to their owners' rights. Their appearance identifies an integration or its source; it is not an endorsement.
+MoviBox is not affiliated with, sponsored by, or endorsed by Harbor, Stremio, TorBox, Real-Debrid, TMDB, Trakt, Plex, Jellyfin, OpenSubtitles, Tally, Airtable, or other third-party services. Names, marks, metadata, and artwork remain subject to their owners' rights. Their appearance identifies an integration or its source; it is not an endorsement.
 
 Forks and modified builds are permitted by the applicable software licenses. Changes made by someone else are not automatically reviewed, supported, or endorsed by blackridder22 or the MoviBox maintainers. The MIT license is not permission to falsely represent a modified build as an official release or to claim endorsement.
 

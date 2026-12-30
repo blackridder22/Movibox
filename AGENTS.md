@@ -44,6 +44,7 @@ When trade-offs are required, prefer predictable behavior over clever or tempora
 - `src-tauri/`: Tauri application and native Rust integrations.
 - `src-tauri/src/`: Native commands, playback, window management, and platform-specific code.
 - `harbor-core/`: Shared Rust stream parsing and ranking logic.
+- `deadeye/`: The search engine's logic (matching, judging, ranking, search reports). No network or storage; the application's side of it is `src-tauri/src/moviebox/deadeye.rs`.
 
 Keep business logic outside React components when it can be expressed as a reusable module.
 

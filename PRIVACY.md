@@ -3,25 +3,37 @@
 Maintainer: **blackridder22**  
 Public privacy contact: **[br22.dev@gmail.com](mailto:br22.dev@gmail.com)**  
 Country of operation: **United States**  
-Effective date: **September 4, 2026**
+Effective date: **December 29, 2026**
 
 This notice describes the official MoviBox desktop application and feedback submitted to its maintainers. It does not cover independently operated forks or the separate services you choose to connect.
 
 ## Information on your device
 
-MoviBox stores settings, configured service and add-on addresses, account connection information, search activity, title metadata, download jobs and history, library file paths, monitoring rules, and diagnostic events locally. Downloaded videos and subtitles are written to the destinations you select.
+MoviBox stores settings, configured service and add-on addresses, account connection information, search activity, title metadata, download jobs and history, library file paths, monitoring rules, a list of recent notifications, and diagnostic events locally. Downloaded videos and subtitles are written to the destinations you select.
 
-Dedicated provider tokens and supported integration credentials are stored using the operating system's credential store. They are read into memory when needed to contact the relevant service. Your operating system may ask permission to provide a stored credential to MoviBox. MoviBox does not need your operating system login password as an application account password.
+To answer the next search faster, and to keep a list on screen when a source is unreachable, MoviBox also remembers on your device which releases each of your sources listed for a title. It keeps each release's name, size and identifying hash for up to 14 days. It does not keep links, which can contain your own keys. This record is left out of backups, and clearing your recent searches deletes it.
 
-Local databases, caches, exported reports, and backups are not all encrypted by MoviBox. An add-on or custom service address may itself contain private configuration or credentials. Protect your device, OS account, backups, and files accordingly.
+When notifications are switched on, MoviBox hands them to your operating system. They name the titles involved, and your operating system may show them on the lock screen and keep them in its own notification history. MoviBox does not send notifications to any other device or service.
+
+Dedicated provider tokens and supported integration credentials are stored using the operating system's credential store. They are read into memory when needed to contact the relevant service. Your operating system may ask permission to provide a stored credential to MoviBox. If you sign in to OpenSubtitles with a username and password, the password is kept there too, so MoviBox can sign in again when a session ends; disconnecting OpenSubtitles removes it. An add-on link that has your own configuration or key in it is kept there as well, and MoviBox's settings keep only the add-on's site; removing the add-on removes the link. MoviBox does not need your operating system login password as an application account password.
+
+Local databases, caches, exported reports, and backups are not all encrypted by MoviBox. A custom service address may itself contain private configuration or credentials. So can an add-on link that your credential store did not accept: it then stays in MoviBox's settings, and Settings → Sources & add-ons says so next to the add-on. Protect your device, OS account, backups, and files accordingly.
 
 Portable MoviBox backups exclude dedicated integration credentials and private source URLs, but can include media titles, recent searches, watched markers, file paths, and automation settings. Treat a backup as personal information. Recovery copies and files you export remain in their selected locations until removed.
 
 ## Connections to other services
 
-The app contacts services needed for the features you use. These can include Cinemeta and other Stremio-compatible add-ons; TorBox and Real-Debrid; TMDB; OpenSubtitles; configured indexers or local services; and hosts serving metadata, images, subtitles, or downloads.
+The app contacts services needed for the features you use. These can include Cinemeta and other Stremio-compatible add-ons; TorBox and Real-Debrid; TMDB; OpenSubtitles; Trakt; a Plex or Jellyfin server you connect; configured indexers or local services; and hosts serving metadata, images, subtitles, or downloads.
 
 Depending on the feature, a service may receive search terms, title or episode identifiers, torrent hashes or source links, file-selection requests, language preferences, authentication credentials for that service, and ordinary network information such as your IP address and request headers. Subtitle services can also receive a file hash, size, and original filename. The built-in Cinemeta catalog can be contacted without a separate provider login. Enabled monitoring and background jobs can make requests while the app is running, including when its main window is closed.
+
+**TorBox.** While TorBox is connected, a search also asks TorBox whether the title is already among your own TorBox downloads. That request carries the title's name and your TorBox key, as other requests to TorBox do. If you connect TorBox with a sign-in code, MoviBox asks TorBox for a short code, sends only the app name "MoviBox" with that request, and checks with TorBox every few seconds until you approve the code in your browser. The API key TorBox then returns is kept only in your operating system's credential store, exactly like a pasted key. Neither the key nor the code is written to logs, settings, backups or exports.
+
+**Trakt.** Connecting a Trakt account is optional. While it is connected, MoviBox reads your Trakt watch history, watchlist, and playback progress to show them in the app and to skip titles you have already watched. Unless you switch sending off, it also tells Trakt which movies and episodes you mark as watched or not watched, with the time of each change. Changes made while Trakt cannot be reached wait on your device and are sent later. Disconnecting asks Trakt to revoke MoviBox's access and removes the sign-in from your device; it does not delete history already stored in your Trakt account.
+
+**Plex and Jellyfin.** Connecting your own Plex or Jellyfin server is optional. MoviBox then asks that server to rescan its libraries after downloads finish, or when you request it. Requests go only to the address you entered and carry the token or API key you saved for it. MoviBox reads the server's name and its list of libraries to do this. It does not send the server your searches, watched markers, or download history.
+
+**Services on your own network.** An indexer, Plex server, or Jellyfin server can be reached at a private address on your own network. If that address starts with `http://` instead of `https://`, requests to it, including its API key or token, are not encrypted in transit and can be read by other devices on that network. MoviBox accepts an unencrypted indexer address only for your own computer or network. Your operating system may ask you to allow MoviBox to find and connect to devices on your local network; without that permission these local services cannot be reached.
 
 If you use a peer-to-peer transfer path, peers and trackers can receive your IP address and torrent activity. Direct and cloud-provider download paths involve the selected provider or file host instead. MoviBox does not make these connections anonymous.
 
