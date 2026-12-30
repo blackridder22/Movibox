@@ -1,0 +1,12 @@
+[package]
+name = "deadeye"
+version = "0.1.0"
+edition = "2021"
+description = "MoviBox's release engine: reads release names, judges and ranks them, and decides what to keep of what a source said."
+publish = false
+
+[dependencies]
+harbor-core = { path = "../harbor-core" }
+regex = "1"
+serde_json = "1"
+url = "2"

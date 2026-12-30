@@ -1,0 +1,42 @@
+name: Deadeye
+
+on:
+  push:
+    paths:
+      - "deadeye/**"
+      - "harbor-core/**"
+      - ".github/workflows/deadeye.yml"
+  pull_request:
+    paths:
+      - "deadeye/**"
+      - "harbor-core/**"
+      - ".github/workflows/deadeye.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deadeye-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: cargo test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: deadeye
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: deadeye
+      - run: cargo test --all-targets
+      - run: cargo clippy --all-targets -- -D warnings
