@@ -6,6 +6,8 @@ mod bridge;
 mod catalog;
 pub(crate) mod commands;
 mod deadeye;
+#[cfg(target_os = "android")]
+pub(crate) mod device;
 mod indexers;
 mod media_server;
 mod notifications;
@@ -22,6 +24,7 @@ mod subtitles;
 mod tmdb;
 mod trakt;
 mod trakt_lists;
+#[cfg(desktop)]
 pub(crate) mod updates;
 mod upgrades;
 mod workflows;
@@ -144,11 +147,13 @@ impl Runtime {
                 .download_dir()
                 .or_else(|_| app.path().home_dir().map(|home| home.join("Downloads")))
                 .map_err(|e| e.to_string())?;
+            // Gigabytes kept free. Many phones never have ten to spare, so nothing would download.
+            let reserve = if cfg!(mobile) { "2" } else { "10" };
             runtime.put("settings", "preferences", &json!({
                 "provider":false,"addons":[{"id":"cinemeta","name":"Cinemeta","url":"https://v3-cinemeta.strem.io/manifest.json","enabled":true}],
                 "folder":downloads.join("MoviBox"),
                 "movieFolder":"Movies","seriesFolder":"Series","background":true,"autoStart":false,
-                "catchUp":true,"concurrency":"3","retries":"3","bandwidth":"Unlimited","reserve":"10",
+                "catchUp":true,"concurrency":"3","retries":"3","bandwidth":"Unlimited","reserve":reserve,
                 "maxSize":"40","duplicates":true,"sourcePreference":"Cached first","sourceTimeout":"20 seconds",
                 "quality":"1080p or better","language":"Any language","timezone":"UTC","transferWindow":"Any time",
                 "setupComplete":false
@@ -513,18 +518,32 @@ pub(crate) fn job_changed(app: &AppHandle, job: &AcquisitionJob, previous: &str)
     let _ = app.emit("movibox://backend-changed", ());
 }
 
+/// Moves a file to the system Trash, where it can still be taken back. A phone has no Trash,
+/// so there the file is deleted.
+pub(crate) fn discard(path: &Path) -> bool {
+    #[cfg(desktop)]
+    return trash::delete(path).is_ok();
+    #[cfg(mobile)]
+    return std::fs::remove_file(path).is_ok();
+}
+
 pub fn start(runtime: Runtime, app: AppHandle) {
-    updates::start(app.clone());
-    let prefs = runtime.prefs().unwrap_or_default();
-    crate::tray::tray_set_prefs(
-        app.clone(),
-        crate::tray::TrayPrefs {
-            close_to_tray: flag(&prefs, "background"),
-            always_on_top: false,
-            pause_minimized: false,
-            pause_unfocused: false,
-        },
-    );
+    #[cfg(desktop)]
+    {
+        updates::start(app.clone());
+        let prefs = runtime.prefs().unwrap_or_default();
+        crate::tray::tray_set_prefs(
+            app.clone(),
+            crate::tray::TrayPrefs {
+                close_to_tray: flag(&prefs, "background"),
+                always_on_top: false,
+                pause_minimized: false,
+                pause_unfocused: false,
+            },
+        );
+    }
+    #[cfg(target_os = "android")]
+    device::keep_downloading(app.clone());
     if let Some(acquisition) = app.try_state::<AcquisitionState>() {
         for job in acquisition.list_jobs().unwrap_or_default() {
             if job.status == "done" && runtime.get("library", &job.id).ok().flatten().is_none() {

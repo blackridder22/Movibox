@@ -417,7 +417,7 @@ fn keep_reason(
 }
 
 fn moved_to_trash(path: &Path) -> bool {
-    trash::delete(path).is_ok()
+    super::discard(path)
 }
 
 impl Runtime {

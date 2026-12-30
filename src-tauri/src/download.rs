@@ -338,10 +338,13 @@ pub(crate) async fn run_download_with_policy(
                     .flush()
                     .await
                     .map_err(|_| DownloadEnd::Failed("Could not flush partial download".into()))?;
-                return Err(DownloadEnd::Failed(
+                // A phone has one folder for MoviBox, so there is no other destination to offer.
+                let advice = if cfg!(mobile) {
+                    "Free-space reserve reached. Free some space, or lower the reserve in Settings."
+                } else {
                     "Free-space reserve reached. Choose another destination or free disk space."
-                        .into(),
-                ));
+                };
+                return Err(DownloadEnd::Failed(advice.into()));
             }
             checked_at = Instant::now();
         }

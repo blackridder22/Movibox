@@ -15,6 +15,13 @@ pub(super) struct System {
 }
 
 impl Sink for System {
+    // Android plays the sound its own settings give MoviBox's notifications.
+    #[cfg(target_os = "android")]
+    fn send(&self, title: &str, body: &str, _sound: bool) -> Result<(), String> {
+        crate::moviebox::device::notify(title, body)
+    }
+
+    #[cfg(not(target_os = "android"))]
     fn send(&self, title: &str, body: &str, sound: bool) -> Result<(), String> {
         let mut notification = notify_rust::Notification::new();
         notification.summary(title).body(body).auto_icon();
@@ -78,7 +85,14 @@ impl Sink for System {
 
 /// The system, where its notification settings are, and what a test can find out.
 pub(in crate::moviebox) fn status() -> Value {
-    let (system, place, can_open, confirms) = if cfg!(target_os = "macos") {
+    let (system, place, can_open, confirms) = if cfg!(target_os = "android") {
+        (
+            "Android",
+            "Settings › Apps › MoviBox › Notifications",
+            true,
+            true,
+        )
+    } else if cfg!(target_os = "macos") {
         (
             "macOS",
             "System Settings › Notifications › MoviBox",
@@ -99,6 +113,13 @@ pub(in crate::moviebox) fn status() -> Value {
 }
 
 /// Opens the system's own notification settings, where it has an address for them.
+#[cfg(target_os = "android")]
+pub(in crate::moviebox) fn open_settings(_app: &AppHandle) -> Result<Value, String> {
+    crate::moviebox::device::open_notification_settings().map(|_| Value::Null)
+}
+
+/// Opens the system's own notification settings, where it has an address for them.
+#[cfg(not(target_os = "android"))]
 pub(in crate::moviebox) fn open_settings(app: &AppHandle) -> Result<Value, String> {
     let address = if cfg!(target_os = "macos") {
         "x-apple.systempreferences:com.apple.Notifications-Settings.extension"

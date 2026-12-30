@@ -12,6 +12,7 @@ pub async fn moviebox_request(
     action: String,
     input: Value,
 ) -> Result<Value, String> {
+    #[cfg(desktop)]
     if app
         .state::<std::sync::Arc<super::updates::Updates>>()
         .installing()
@@ -29,7 +30,16 @@ pub async fn moviebox_request(
         return Err("An update is being installed. Wait for MoviBox to restart.".into());
     }
     let runtime = runtime.inner().clone();
+    #[cfg(target_os = "android")]
+    let mut input = input;
+    #[cfg(target_os = "android")]
+    let picked = super::device::Picked::prepare(&app, &action, &mut input)?;
     let result = dispatch(&app, &runtime, acquisition, &action, input).await;
+    #[cfg(target_os = "android")]
+    let result = match picked {
+        Some(picked) => picked.finish(&app, result),
+        None => result,
+    };
     if result.is_ok()
         && !matches!(
             action.as_str(),
@@ -60,6 +70,7 @@ pub async fn moviebox_request(
                 | "provider.code.start"
                 | "provider.code.poll"
                 | "provider.code.cancel"
+                | "leave"
         )
     {
         let _ = app.emit("movibox://backend-changed", ());
@@ -80,18 +91,28 @@ async fn dispatch(
 ) -> Result<Value, String> {
     let id = strv(&input, "id");
     match action {
+        #[cfg(desktop)]
         "updates.status" => {
             use tauri::Manager;
             Ok(app.state::<std::sync::Arc<super::updates::Updates>>().snapshot())
         }
+        #[cfg(desktop)]
         "updates.check" => {
             use tauri::Manager;
             app.state::<std::sync::Arc<super::updates::Updates>>().check(app).await
         }
+        #[cfg(desktop)]
         "updates.install" => {
             use tauri::Manager;
             app.state::<std::sync::Arc<super::updates::Updates>>().install(app, runtime, strv(&input,"version")).await
         }
+        // A phone installs a new version as a package, outside the app.
+        #[cfg(mobile)]
+        "updates.status" | "updates.check" | "updates.install" => Ok(json!({
+            "state": "unsupported",
+            "currentVersion": env!("CARGO_PKG_VERSION"),
+            "message": "On a phone, MoviBox is updated by installing the newer package over this one. Your library and settings stay.",
+        })),
         "backup.create" => {
             let recovery = app.path().app_data_dir().map_err(|_| "Recovery folder unavailable")?.join("recovery");
             std::fs::create_dir_all(&recovery).map_err(|_| "Could not create recovery folder")?;
@@ -360,6 +381,7 @@ async fn dispatch(
                 strv(&p, "timezone"),
                 super::now(),
             )?;
+            #[cfg(desktop)]
             if patch.contains_key("autoStart") {
                 use tauri_plugin_autostart::ManagerExt;
                 let manager = app.autolaunch();
@@ -372,6 +394,7 @@ async fn dispatch(
             }
             if !was_subtitles_enabled && flag(&p,"subtitlesEnabled") {p["subtitlesEnabledAt"]=json!(super::now());}
             runtime.put("settings", "preferences", &p)?;
+            #[cfg(desktop)]
             crate::tray::tray_set_prefs(
                 app.clone(),
                 crate::tray::TrayPrefs {
@@ -628,6 +651,9 @@ async fn dispatch(
             app.exit(0);
             Ok(Value::Null)
         }
+        // Android's Back button at the first screen: MoviBox steps aside and keeps working.
+        #[cfg(target_os = "android")]
+        "leave" => super::device::leave().map(|_| Value::Null),
         _ => Err("Unknown backend operation".into()),
     }
 }
@@ -642,7 +668,14 @@ fn remove_library_entry(runtime: &Runtime, id: &str, input: &Value) -> Result<()
         if !path.is_file() {
             return Err("Library path is not a local file".into());
         }
-        trash::delete(path).map_err(|_| "Could not move file to the system Trash")?;
+        if !super::discard(path) {
+            return Err(if cfg!(desktop) {
+                "Could not move file to the system Trash"
+            } else {
+                "Could not delete the file"
+            }
+            .into());
+        }
     }
     if flag(input, "markWatched") {
         runtime.mark_library_entry_watched(&file)?;
@@ -653,8 +686,10 @@ fn remove_library_entry(runtime: &Runtime, id: &str, input: &Value) -> Result<()
     runtime.log(
         "info",
         "library",
-        if move_to_trash {
+        if move_to_trash && cfg!(desktop) {
             "Library file moved to the system Trash"
+        } else if move_to_trash {
+            "Library file deleted"
         } else {
             "Library entry removed; local file kept"
         },

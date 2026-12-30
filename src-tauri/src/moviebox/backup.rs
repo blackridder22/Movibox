@@ -548,6 +548,7 @@ pub(super) fn latest_recovery(folder: &Path) -> Option<Value> {
 }
 
 impl Runtime {
+    #[cfg(desktop)]
     pub(super) fn ensure_update_idle(&self) -> Result<(), String> {
         let running = self
             .running_rules

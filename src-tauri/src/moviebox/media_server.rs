@@ -19,13 +19,16 @@ const BODY_LIMIT: usize = 4 * 1024 * 1024;
 // Not the shared client: that one follows redirects, honors proxies and looks names up without
 // the system resolver, which is the only one that knows home names such as "nas.local".
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    reqwest::Client::builder()
+    let builder = reqwest::Client::builder()
         .user_agent(concat!("MoviBox/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
-        .no_proxy()
-        .no_hickory_dns()
+        .no_proxy();
+    // A phone build has no other resolver to turn off.
+    #[cfg(desktop)]
+    let builder = builder.no_hickory_dns();
+    builder
         .pool_max_idle_per_host(0)
         .build()
         .expect("HTTP client")

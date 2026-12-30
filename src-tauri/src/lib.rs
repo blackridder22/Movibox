@@ -1,24 +1,37 @@
 mod acquisition;
+#[cfg(desktop)]
 mod browser;
+#[cfg(desktop)]
 mod cf_relay;
 mod crash_report;
 mod download;
+#[cfg(desktop)]
 mod http_fetch;
+#[cfg(desktop)]
 mod local_lib;
 mod moviebox;
+#[cfg(desktop)]
 mod proc_mem;
+#[cfg(desktop)]
 mod settings_store;
+#[cfg(desktop)]
 mod streams;
+#[cfg(desktop)]
 mod stremio_auth;
+#[cfg(desktop)]
 mod torrent_engine;
+#[cfg(desktop)]
 mod tray;
+#[cfg(desktop)]
 mod webview_helpers;
+#[cfg(desktop)]
 mod window_chrome;
 
 pub static CLOSE_FLUSH_DONE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn shutdown_services(app: &tauri::AppHandle) {
+    #[cfg(desktop)]
     torrent_engine::stop();
     crash_report::mark_clean_exit();
     let _ = app;
@@ -64,6 +77,7 @@ fn close_aux_windows(app: tauri::AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 async fn deeplink_set_stremio(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     use tauri_plugin_deep_link::DeepLinkExt;
@@ -77,6 +91,7 @@ async fn deeplink_set_stremio(app: tauri::AppHandle, enabled: bool) -> Result<()
     Ok(())
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 async fn deeplink_is_stremio_registered(app: tauri::AppHandle) -> Result<bool, String> {
     use tauri_plugin_deep_link::DeepLinkExt;
@@ -85,6 +100,18 @@ async fn deeplink_is_stremio_registered(app: tauri::AppHandle) -> Result<bool, S
         .map_err(|error| error.to_string())
 }
 
+// Android's "save as" picker answers with a document address, which only Android can open.
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn save_text_file(
+    app: tauri::AppHandle,
+    path: String,
+    contents: String,
+) -> Result<(), String> {
+    moviebox::device::write_document(&app, &path, contents.as_bytes())
+}
+
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 async fn save_text_file(path: String, contents: String) -> Result<(), String> {
     let target = std::path::PathBuf::from(path);
@@ -96,6 +123,7 @@ async fn save_text_file(path: String, contents: String) -> Result<(), String> {
     std::fs::write(target, contents.as_bytes()).map_err(|error| format!("write file: {error}"))
 }
 
+#[cfg(desktop)]
 fn ensure_window_on_screen(app: &tauri::AppHandle) {
     use tauri::Manager;
     let Some(window) = app.get_webview_window("main") else {
@@ -140,7 +168,7 @@ fn ensure_window_on_screen(app: &tauri::AppHandle) {
 pub fn run() {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let app_builder = tauri::Builder::default();
-    #[cfg(not(all(target_os = "linux", debug_assertions)))]
+    #[cfg(all(desktop, not(all(target_os = "linux", debug_assertions))))]
     let app_builder = app_builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         use tauri::{Emitter, Manager};
         if let Some(window) = app.get_webview_window("main") {
@@ -158,21 +186,29 @@ pub fn run() {
         }
     }));
 
-    app_builder
-        .plugin(tauri_plugin_opener::init())
+    let app_builder = app_builder.plugin(tauri_plugin_opener::init());
+    #[cfg(desktop)]
+    let app_builder = app_builder
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(std::sync::Arc::new(moviebox::updates::Updates::default()))
-        .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
-        ))
+        .manage(std::sync::Arc::new(moviebox::updates::Updates::default()));
+    let app_builder = app_builder.plugin(tauri_plugin_notification::init());
+    #[cfg(desktop)]
+    let app_builder = app_builder.plugin(tauri_plugin_autostart::init(
+        tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+        None,
+    ));
+    let app_builder = app_builder
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_deep_link::init());
+    #[cfg(desktop)]
+    let app_builder = app_builder.plugin(tauri_plugin_window_state::Builder::default().build());
+    #[cfg(target_os = "android")]
+    let app_builder = app_builder.plugin(moviebox::device::init());
+
+    app_builder
         .manage(download::DownloadState::new())
         .on_page_load(|webview, payload| {
             if webview.label() == "main"
@@ -203,13 +239,15 @@ pub fn run() {
                     let _ = app.deep_link().register_all();
                 }
             }
-            webview_helpers::install_process_failure_watchdog(app.handle(), "main");
-            ensure_window_on_screen(app.handle());
-            torrent_engine::ensure_started_on_setup(app.handle());
             #[cfg(desktop)]
-            if tray::STATUS_MENU_ENABLED {
-                if let Err(error) = tray::build(app.handle()) {
-                    eprintln!("[movibox::tray] build failed: {error:?}");
+            {
+                webview_helpers::install_process_failure_watchdog(app.handle(), "main");
+                ensure_window_on_screen(app.handle());
+                torrent_engine::ensure_started_on_setup(app.handle());
+                if tray::STATUS_MENU_ENABLED {
+                    if let Err(error) = tray::build(app.handle()) {
+                        eprintln!("[movibox::tray] build failed: {error:?}");
+                    }
                 }
             }
             Ok(())
@@ -220,6 +258,7 @@ pub fn run() {
                 return;
             }
             match event {
+                #[cfg(desktop)]
                 tauri::WindowEvent::CloseRequested { api, .. } if tray::close_to_tray() => {
                     api.prevent_close();
                     let _ = window.hide();
@@ -229,14 +268,20 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(desktop)]
             window_chrome::moviebox_set_icon_theme,
+            #[cfg(target_os = "android")]
+            moviebox::device::moviebox_set_icon_theme,
             crash_report::take_startup_crash_report,
             movibox_flush_done,
             movibox_startup_ready,
             close_aux_windows,
             save_text_file,
+            #[cfg(desktop)]
             settings_store::settings_read,
+            #[cfg(desktop)]
             settings_store::settings_write,
+            #[cfg(desktop)]
             proc_mem::harbor_process_memory,
             download::download_start,
             download::download_cancel,
@@ -258,31 +303,57 @@ pub fn run() {
             acquisition::automation_upsert,
             acquisition::automation_mark_checked,
             acquisition::automation_remove,
+            #[cfg(desktop)]
             cf_relay::cf_list_accounts,
+            #[cfg(desktop)]
             cf_relay::cf_deploy_relay,
+            #[cfg(desktop)]
             cf_relay::cf_delete_relay,
+            #[cfg(desktop)]
             cf_relay::cf_relay_status,
+            #[cfg(desktop)]
             browser::browser_open,
+            #[cfg(desktop)]
             browser::browser_close,
+            #[cfg(desktop)]
             http_fetch::harbor_fetch,
+            #[cfg(desktop)]
             http_fetch::harbor_fetch_cancel,
+            #[cfg(desktop)]
             torrent_engine::torrent_engine_status,
+            #[cfg(desktop)]
             torrent_engine::torrent_engine_add,
+            #[cfg(desktop)]
             torrent_engine::torrent_engine_select,
+            #[cfg(desktop)]
             torrent_engine::torrent_engine_stats,
+            #[cfg(desktop)]
             torrent_engine::torrent_engine_remove,
+            #[cfg(desktop)]
             torrent_engine::torrent_engine_selftest,
+            #[cfg(desktop)]
             torrent_engine::torrent_engine_restart,
+            #[cfg(desktop)]
             torrent_engine::torrent_engine_hard_reset,
+            #[cfg(desktop)]
             torrent_engine::torrent_engine_set_options,
+            #[cfg(desktop)]
             streams::streams_run_pipeline,
+            #[cfg(desktop)]
             streams::streams_parse,
+            #[cfg(desktop)]
             streams::streams_core_version,
+            #[cfg(desktop)]
             local_lib::harbor_scan_folder,
+            #[cfg(desktop)]
             tray::tray_set_prefs,
+            #[cfg(desktop)]
             tray::tray_set_custom_themes,
+            #[cfg(desktop)]
             stremio_auth::stremio_auth_start,
+            #[cfg(desktop)]
             deeplink_set_stremio,
+            #[cfg(desktop)]
             deeplink_is_stremio_registered,
         ])
         .build(tauri::generate_context!())

@@ -23,7 +23,7 @@ const FOUND_FOR: i64 = 30 * 60_000;
 
 #[cfg(not(test))]
 fn moved_to_trash(path: &Path) -> bool {
-    trash::delete(path).is_ok()
+    crate::moviebox::discard(path)
 }
 // Tests must not fill the developer's Trash: the replaced file is set aside beside the video.
 #[cfg(test)]

@@ -139,6 +139,12 @@ impl AcquisitionState {
         Ok(state)
     }
 
+    /// How many downloads are at work right now. A phone stays awake for them.
+    #[cfg(target_os = "android")]
+    pub(crate) fn tasks_running(&self) -> usize {
+        self.tasks.lock().map(|tasks| tasks.len()).unwrap_or(0)
+    }
+
     pub(crate) fn task_running(&self, id: &str) -> bool {
         self.tasks
             .lock()
@@ -1486,6 +1492,13 @@ pub(crate) fn source_needs_refresh(message: &str) -> bool {
         .any(|needle| message.contains(needle))
 }
 
+// Android has no file browser an app can point at a file.
+#[cfg(target_os = "android")]
+pub(crate) fn reveal_path(_path: &Path) -> Result<(), String> {
+    Err("Android cannot show a file in its folder. Use Play to open it.".into())
+}
+
+#[cfg(not(target_os = "android"))]
 pub(crate) fn reveal_path(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let status = std::process::Command::new("open")
@@ -1507,6 +1520,15 @@ pub(crate) fn reveal_path(path: &Path) -> Result<(), String> {
         .ok_or_else(|| "the operating system could not reveal the file".to_string())
 }
 
+#[cfg(target_os = "android")]
+pub(crate) fn open_path(path: &Path) -> Result<(), String> {
+    if path.is_dir() {
+        return Err("Android cannot open a folder from MoviBox.".into());
+    }
+    crate::moviebox::device::open_file(path)
+}
+
+#[cfg(not(target_os = "android"))]
 pub(crate) fn open_path(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let status = std::process::Command::new("open").arg(path).status();
