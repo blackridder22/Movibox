@@ -90,6 +90,18 @@ To build a macOS application bundle:
 pnpm tauri build --bundles app,dmg
 ```
 
+## Android
+
+MoviBox also builds as an Android app, with a layout made for a phone:
+
+```bash
+pnpm tauri android build --apk --target aarch64
+```
+
+[docs/android.md](docs/android.md) lists what you need to build and sign the package, and what a
+phone does differently: where videos are kept, how downloads carry on in the background, and what
+is left out.
+
 ## Privacy and legal use
 
 MoviBox does not bundle content addons, host media, index media, or provide media sources. Addons, accounts, API keys, debrid services, and download destinations are configured by the user. Use MoviBox only for files you are legally permitted to acquire, and comply with the laws and terms that apply in your jurisdiction.

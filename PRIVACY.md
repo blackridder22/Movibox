@@ -5,7 +5,7 @@ Public privacy contact: **[br22.dev@gmail.com](mailto:br22.dev@gmail.com)**
 Country of operation: **United States**  
 Effective date: **December 29, 2026**
 
-This notice describes the official MoviBox desktop application and feedback submitted to its maintainers. It does not cover independently operated forks or the separate services you choose to connect.
+This notice describes the official MoviBox application, on a computer and on Android, and feedback submitted to its maintainers. It does not cover independently operated forks or the separate services you choose to connect.
 
 ## Information on your device
 
@@ -20,6 +20,14 @@ Dedicated provider tokens and supported integration credentials are stored using
 Local databases, caches, exported reports, and backups are not all encrypted by MoviBox. A custom service address may itself contain private configuration or credentials. So can an add-on link that your credential store did not accept: it then stays in MoviBox's settings, and Settings → Sources & add-ons says so next to the add-on. Protect your device, OS account, backups, and files accordingly.
 
 Portable MoviBox backups exclude dedicated integration credentials and private source URLs, but can include media titles, recent searches, watched markers, file paths, and automation settings. Treat a backup as personal information. Recovery copies and files you export remain in their selected locations until removed.
+
+## On Android
+
+On an Android phone, MoviBox keeps its settings and library records in its own private storage. Saved keys, tokens and passwords are sealed there with a key held by the Android Keystore, which serves as the credential store this notice refers to; they cannot be read on another device. Android's cloud backup and phone-to-phone transfer are switched off for MoviBox, so none of this is copied to your Google account or to a new phone. Use MoviBox's own backup to move your library.
+
+Downloaded videos and subtitles are written to MoviBox's own folder on the phone's shared storage. Uninstalling MoviBox removes its settings, its saved keys and that folder, including the videos in it. Removing a library file on a phone deletes it at once; there is no Trash to recover it from.
+
+When you press Play, MoviBox hands that one file to the video player app you choose and lets it read that file. While a download is running, Android shows a permanent MoviBox notification, which is what allows the download to continue while the app is out of sight. Android asks your permission before MoviBox shows any notification. A backup or subtitle file you pick with Android's file picker is copied into MoviBox's cache while it is read and removed afterwards.
 
 ## Connections to other services
 
