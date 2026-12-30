@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       signed:
-        description: "Sign updater artifacts; notarize macOS (requires release credentials)"
+        description: "Sign the update files and prepare a draft release (needs the update key)"
         type: boolean
         default: false
+      notes:
+        description: "What is new, shown in the app when it updates (optional)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -42,7 +46,8 @@ jobs:
             bundles: deb,appimage
     env:
       npm_config_manage_package_manager_versions: "false"
-      MOVIBOX_UPDATE_ENDPOINT: ${{ inputs.signed && vars.MOVIBOX_UPDATE_ENDPOINT || '' }}
+      # Installed apps read the feed of the newest published release, unless another address is set.
+      MOVIBOX_UPDATE_ENDPOINT: ${{ inputs.signed && (vars.MOVIBOX_UPDATE_ENDPOINT || format('https://github.com/{0}/releases/latest/download/latest.json', github.repository)) || '' }}
       MOVIBOX_UPDATE_PUBLIC_KEY: ${{ inputs.signed && vars.MOVIBOX_UPDATE_PUBLIC_KEY || '' }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.signed && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.signed && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
@@ -76,25 +81,23 @@ jobs:
       - name: Release preflight
         shell: bash
         run: node scripts/release.mjs config ${{ inputs.signed && 'signed' || 'local' }}
-      - name: Build local installers
-        if: ${{ !inputs.signed }}
+      - name: Note the missing Developer ID
+        if: runner.os == 'macOS' && inputs.signed && env.APPLE_SIGNING_IDENTITY == ''
+        run: echo "::warning::No Developer ID is configured, so this Mac build is signed ad hoc and not notarized. It updates itself, but macOS warns when it is first opened."
+      - name: Build installers
         shell: bash
-        run: |
-          unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY
-          unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
-          unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-          pnpm tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.generated.json
-      - name: Build signed installers
-        if: inputs.signed
-        uses: tauri-apps/tauri-action@v0
         env:
           APPLE_CERTIFICATE: ${{ inputs.signed && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ inputs.signed && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-        with:
-          tauriScript: pnpm tauri
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.generated.json
+        run: |
+          # A credential that is set but empty would be used as if it were real.
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY; do
+            if [ -z "${!name}" ]; then unset "$name"; fi
+          done
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD; fi
+          pnpm tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.generated.json
       - name: Verify macOS distribution signature
-        if: runner.os == 'macOS' && inputs.signed
+        if: runner.os == 'macOS' && inputs.signed && env.APPLE_SIGNING_IDENTITY != ''
         shell: bash
         run: |
           codesign --verify --deep --strict --verbose=2 src-tauri/target/${{ matrix.target }}/release/bundle/macos/MoviBox.app
@@ -112,3 +115,43 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe*
           if-no-files-found: error
           retention-days: 14
+
+  # Puts the signed files and the update feed into a draft release. Installed apps see nothing
+  # until that release is published, which stays a person's decision.
+  release:
+    name: Draft release
+    needs: build
+    if: inputs.signed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MOVIBOX_RELEASE_NOTES: ${{ inputs.notes }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Fetch the signed builds
+        run: gh run download "$GITHUB_RUN_ID" --dir builds --pattern 'movibox-*-signed'
+      - name: Name the release files and write the update feed
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          node scripts/release.mjs collect "$version" "https://github.com/$GH_REPO/releases/download/v$version/" builds release
+      - name: Prepare the draft release
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" != "true" ]; then
+              echo "::error::MoviBox $VERSION is already published. Raise the version before building another release."
+              exit 1
+            fi
+            gh release upload "$tag" release/* --clobber
+          else
+            gh release create "$tag" release/* --draft --title "MoviBox $VERSION" --notes "$MOVIBOX_RELEASE_NOTES" --target "$GITHUB_SHA"
+          fi
