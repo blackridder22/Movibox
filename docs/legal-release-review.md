@@ -35,8 +35,8 @@ This is a technical and drafting review, not a legal opinion. The applicability 
 ## In-app policy and update controls
 
 - Settings has dedicated Privacy & legal and Updates sections. Relative document links open the other bundled document without leaving the app.
-- The existing updater checks after launch and daily when automatic checking is enabled. The maintainer selected automatic checks with confirmation before installation.
-- A signed update endpoint and public key still need configuration before update checks can run. This UI work does not publish a feed or enable an unsigned fallback.
+- The updater checks at launch and daily when automatic checking is enabled. The maintainer first selected automatic checks with confirmation before installation, and on 2026-12-30 asked for automatic installation: it is on by default, happens while the app starts, and can be turned off in Settings › Updates.
+- The update key still has to be created before the first signed release (`scripts/release-keys.sh`); the feed address defaults to the repository's published releases. Nothing enables an unsigned fallback.
 - Browser preview verification covered all four documents, internal links, scrolling at a smaller window size, Escape dismissal, focus restoration, and the Updates preview state. Native update delivery and installation have not been tested.
 
 ## Sources reviewed
