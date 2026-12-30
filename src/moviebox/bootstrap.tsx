@@ -5,6 +5,9 @@ import "@fontsource-variable/geist/wght.css";
 import "@fontsource-variable/geist-mono/wght.css";
 import "./styles.css";
 import "./features.css";
+import "./phone.css";
+import "./phone-discover.css";
+import "./phone-title.css";
 const root = document.getElementById("root");
 if (root) {
   root.removeAttribute("data-startup-hidden");

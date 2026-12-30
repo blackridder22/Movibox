@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { Page } from "./types";
 type Params = Record<string, string | number>;
-function hashFor(page: Page, detail?: string, params?: Params) {
+/** The address of a page, for a link. */
+export function hashFor(page: Page, detail?: string, params?: Params) {
   const query = params
     ? new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]))
     : null;

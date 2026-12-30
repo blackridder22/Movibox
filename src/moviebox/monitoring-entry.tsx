@@ -1,9 +1,7 @@
 import { Monitor } from "./icons";
-import { mediaById } from "./model";
-import { isWatching, ruleState } from "./monitoring-rules";
+import { ruleState } from "./monitoring-rules";
 import { navigate } from "./routing";
-import { rulesFor } from "./rule-defaults";
-import { useSlice } from "./store";
+import { useTitleRule } from "./title-rule";
 import { IconButton } from "./ui";
 import type { Media } from "./types";
 import "./monitoring.css";
@@ -16,9 +14,7 @@ export function MonitorButton({
   media: Media;
   onMonitor: (id: string) => void;
 }) {
-  const rules = useSlice("rules");
-  const found = rulesFor(rules, media, mediaById);
-  const rule = found.find(isWatching) ?? found[0];
+  const rule = useTitleRule(media);
   if (!rule)
     return (
       <IconButton label="Monitor availability" onClick={() => onMonitor(media.id)}>

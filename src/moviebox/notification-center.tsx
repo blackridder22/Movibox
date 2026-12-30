@@ -60,8 +60,14 @@ function Entry({ item, onOpen }: { item: AppNotification; onOpen: () => void }) 
   );
 }
 
-/** The bell in the sidebar and the list it opens. `onNavigate` runs when an entry is followed. */
-export function NotificationBell({ onNavigate }: { onNavigate: () => void }) {
+/** The bell and the list it opens, on its `side`. `onNavigate` runs when an entry is followed. */
+export function NotificationBell({
+  onNavigate,
+  side = "right",
+}: {
+  onNavigate: () => void;
+  side?: "right" | "bottom";
+}) {
   const items = useSlice("notifications") ?? [];
   const [open, setOpen] = useState(false);
   const bell = useRef<HTMLButtonElement>(null);
@@ -104,7 +110,7 @@ export function NotificationBell({ onNavigate }: { onNavigate: () => void }) {
         {/* Opens beside the whole sidebar, so it never covers the buttons next to the bell. */}
         <Popover.Positioner
           anchor={() => bell.current?.closest(".sidebar") ?? bell.current}
-          side="right"
+          side={side}
           align="end"
           sideOffset={8}
           collisionPadding={8}

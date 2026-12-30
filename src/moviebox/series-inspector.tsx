@@ -2,6 +2,7 @@ import { native } from "./backend";
 import { ChevronRight, Download, Monitor } from "./icons";
 import { countLabel } from "./library-files";
 import { navigate } from "./routing";
+import { previewEpisodeSize } from "./season-selection";
 import type { Episode } from "./series-episodes";
 import { previewAddons, sourceSetup } from "./source-setup";
 import { Details, InspectorHead, KeyRow, PickList, SectionHead } from "./stage";
@@ -10,7 +11,6 @@ import { ActionGroup, Banner, Button, FolderChoice, Tabs } from "./ui";
 import type { Media } from "./types";
 
 const methods = ["Season pack", "Individual episodes"];
-const previewEpisodeSize = 2.6;
 
 /** The download pane of a series page: what is selected, how to fetch it, where it goes. */
 export function SeriesInspector({

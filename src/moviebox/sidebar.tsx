@@ -2,35 +2,17 @@ import { native } from "./backend";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tooltip } from "@base-ui/react/tooltip";
-import {
-  Compass,
-  Download,
-  History,
-  Library,
-  MessageSquare,
-  Monitor,
-  PanelLeft,
-  Plug,
-  Search,
-  Settings,
-} from "./icons";
+import { MessageSquare, PanelLeft, Plug, Search, Settings } from "./icons";
 import { BrandMark } from "./brand";
 import { mediaById } from "./model";
 import { hasUpgrade, ruleGroup } from "./monitoring-rules";
+import { navigation, providerName } from "./navigation";
 import { NotificationBell } from "./notification-center";
 import { scopeMark } from "./monitoring-scope";
 import { preference, useSlice } from "./store";
 import { navigate } from "./routing";
 import { upgradeLabel } from "./upgrades";
 import type { Page, Rule } from "./types";
-
-const navigation = [
-  { page: "discover", label: "Discover", icon: Compass },
-  { page: "downloads", label: "Downloads", icon: Download },
-  { page: "monitoring", label: "Monitoring", icon: Monitor },
-  { page: "library", label: "Library", icon: Library },
-  { page: "history", label: "History", icon: History },
-] as const;
 
 const queueStatuses = ["active", "queued", "paused", "failed", "preparing", "scheduled"];
 
@@ -102,7 +84,7 @@ function SidebarContent({
   const preferences = useSlice("preferences");
   const jobs = useSlice("jobs");
   const rules = useSlice("rules");
-  const provider = preferences.defaultProvider === "realdebrid" ? "Real-Debrid" : "TorBox";
+  const provider = providerName(preferences);
   const connected = !native || !!preferences.provider;
   const active = jobs.filter((j) => j.status === "active");
   const queued = jobs.filter((j) => queueStatuses.includes(j.status)).length;

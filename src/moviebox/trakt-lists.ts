@@ -73,6 +73,17 @@ async function loadPaused(user: string) {
   publish(user, { paused: reply.items });
 }
 
+// The backend reads the Trakt watchlist but cannot add to it yet, so only the preview's can change.
+export const canEditWatchlist = !native;
+export function toggleWatchlist(id: string) {
+  const { watchlist } = lists;
+  if (!canEditWatchlist || !watchlist) return;
+  const ids = watchlist.ids.includes(id)
+    ? watchlist.ids.filter((item) => item !== id)
+    : [id, ...watchlist.ids];
+  publish(lists.user, { watchlist: { ...watchlist, ids, total: ids.length } });
+}
+
 const none: Lists = { user: "" };
 
 /** The user's Trakt lists. The backend answers from memory until its ten minutes are over. */

@@ -1,96 +1,28 @@
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { TitleArt, TitleMark } from "./artwork";
-import { native } from "./backend";
-import { BundleReview } from "./bridge";
-import { EpisodeSources } from "./episode-sources";
 import { Check, ChevronRight, Monitor as MonitorIcon } from "./icons";
 import { countLabel } from "./library-files";
-import { isWatching } from "./monitoring-rules";
-import { Presence } from "./motion";
-import { navigate, routeParam } from "./routing";
-import { EpisodeTable, type Episode } from "./series-episodes";
+import { navigate } from "./routing";
+import { SeasonDialogs } from "./season-dialogs";
+import { seasonName, useSeasonSelection } from "./season-selection";
+import { EpisodeTable } from "./series-episodes";
 import { SeriesInspector } from "./series-inspector";
-import { DemoReview } from "./series-review";
-import { useSlice } from "./store";
 import { HistoryButtons, TitleMeta } from "./title-details";
 import { useTitleKeys } from "./title-download";
 import { Credits, TrailerButton } from "./title-inspector";
 import { Actions, Choice, Tabs } from "./ui";
-import type { DemoState, Media } from "./types";
+import type { Media } from "./types";
 import "./series-page.css";
 
 type Monitor = (id: string, episodes?: number[], season?: number) => void;
 
 const maxSeasonTabs = 8;
-const seasonName = (season: number) => (season === 0 ? "Specials" : `Season ${season}`);
-
-// The preview lists the same bundled episodes under each season, so a date only shows where it is true.
-function episodesOf(media: Media, season: number): Episode[] {
-  if (native) return media.episodes.filter((item) => item.season === season);
-  if (!media.episodes.length)
-    return Array.from({ length: 8 }, (_, i) => ({ title: `Episode ${i + 1}`, episode: i + 1 }));
-  return media.episodes.map(({ title, episode, season: from, released }) => ({
-    title,
-    episode,
-    released: from === season ? released : undefined,
-  }));
-}
-
-const ownedEpisodes = (library: DemoState["library"], id: string, season: number) =>
-  library
-    .filter((file) => file.mediaId === id && file.season === season && !file.missing)
-    .flatMap((file) => file.episodes);
-
 /** A series' own page: the episodes of one season, with the download of the selected ones beside it. */
 export function Season({ media, onMonitor }: { media: Media; onMonitor: Monitor }) {
-  const jobs = useSlice("jobs");
-  const library = useSlice("library");
-  const preferences = useSlice("preferences");
-  const rules = useSlice("rules");
-  const requested = Number(routeParam("season"));
-  const [season, setSeason] = useState(
-    Number.isInteger(requested) && requested > 0 ? requested : 1,
-  );
-  const missingIn = (value: number) => {
-    const owned = ownedEpisodes(library, media.id, value);
-    return episodesOf(media, value)
-      .map((item) => item.episode)
-      .filter((episode) => !owned.includes(episode));
-  };
-  const episodes = episodesOf(media, season);
-  const owned = ownedEpisodes(library, media.id, season);
-  const missing = missingIn(season);
-  const [selected, setSelected] = useState<number[]>(missing);
-  // An episode can reach the library while the page is open; it then leaves the selection.
-  const chosen = missing.filter((episode) => selected.includes(episode));
-  const allChosen = missing.length > 0 && chosen.length === missing.length;
-  const [method, setMethod] = useState("Season pack");
-  const [destination, setDestination] = useState(
-    native ? preferences.folder : `Series / ${media.title} / ${seasonName(season)}`,
-  );
-  // The review keeps the episodes it was opened with, so a finished download cannot restart its search.
-  const [review, setReview] = useState<number[]>();
-  const closeReview = () => setReview(undefined);
-  const [sourcesFor, setSourcesFor] = useState<Episode>();
-  const openReview = () => {
-    if (chosen.length) setReview(chosen);
-  };
-  const seasons = native ? [...new Set(media.episodes.map((item) => item.season))] : [1, 2];
-  const regularSeasons = seasons.filter((value) => value > 0).length;
-  const changeSeason = (value: number) => {
-    setSeason(value);
-    setSelected(missingIn(value));
-    if (!native) setDestination(`Series / ${media.title} / ${seasonName(value)}`);
-  };
-  const toggle = (episode: number) =>
-    setSelected((current) =>
-      current.includes(episode)
-        ? current.filter((item) => item !== episode)
-        : [...current, episode],
-    );
-  const seriesRules = rules.filter((rule) => rule.mediaId === media.id);
-  const rule = seriesRules.find(isWatching) ?? seriesRules[0];
-  useTitleKeys({ A: () => setSelected(missing), Enter: openReview });
+  const selection = useSeasonSelection(media);
+  const { season, seasons, regularSeasons, episodes, owned, missing, chosen, allChosen, rule } =
+    selection;
+  useTitleKeys({ A: () => selection.select(missing), Enter: selection.openReview });
   return (
     <>
       <section className="page title-page series-page">
@@ -152,7 +84,7 @@ export function Season({ media, onMonitor }: { media: Media; onMonitor: Monitor 
               <Tabs
                 segmented
                 value={String(season)}
-                onChange={(value) => changeSeason(Number(value))}
+                onChange={(value) => selection.changeSeason(Number(value))}
                 items={seasons.map((value) => ({ value: String(value), label: seasonName(value) }))}
               />
             ) : (
@@ -161,7 +93,7 @@ export function Season({ media, onMonitor }: { media: Media; onMonitor: Monitor 
                 value={seasonName(season)}
                 options={seasons.map(seasonName)}
                 onChange={(name) =>
-                  changeSeason(seasons.find((value) => seasonName(value) === name)!)
+                  selection.changeSeason(seasons.find((value) => seasonName(value) === name)!)
                 }
               />
             )}
@@ -173,7 +105,7 @@ export function Season({ media, onMonitor }: { media: Media; onMonitor: Monitor 
               className={`chip ${allChosen ? "selected" : ""}`}
               aria-pressed={allChosen}
               disabled={!missing.length}
-              onClick={() => setSelected(allChosen ? [] : missing)}
+              onClick={() => selection.select(allChosen ? [] : missing)}
             >
               {allChosen && <Check size={13} />}
               Select missing · {missing.length}
@@ -184,9 +116,9 @@ export function Season({ media, onMonitor }: { media: Media; onMonitor: Monitor 
             episodes={episodes}
             owned={owned}
             chosen={chosen}
-            jobs={jobs.filter((job) => job.mediaId === media.id && job.season === season)}
-            onToggle={toggle}
-            onSources={setSourcesFor}
+            jobs={selection.jobs}
+            onToggle={selection.toggle}
+            onSources={selection.setSourcesFor}
           />
         </section>
       </section>
@@ -195,53 +127,15 @@ export function Season({ media, onMonitor }: { media: Media; onMonitor: Monitor 
         season={seasonName(season)}
         episodes={episodes}
         chosen={chosen}
-        method={method}
-        onMethod={setMethod}
-        destination={destination}
-        onDestination={setDestination}
-        onClear={() => setSelected([])}
-        onDownload={openReview}
+        method={selection.method}
+        onMethod={selection.setMethod}
+        destination={selection.destination}
+        onDestination={selection.setDestination}
+        onClear={() => selection.select([])}
+        onDownload={selection.openReview}
         onMonitor={() => onMonitor(media.id, undefined, season)}
       />
-      <Presence>
-        {sourcesFor && (
-          <EpisodeSources
-            key={`sources-${season}-${sourcesFor.episode}`}
-            media={media}
-            season={season}
-            episode={sourcesFor.episode}
-            title={sourcesFor.title}
-            destination={destination}
-            onClose={() => setSourcesFor(undefined)}
-            onMonitor={() => onMonitor(media.id, [sourcesFor.episode], season)}
-          />
-        )}
-      </Presence>
-      <Presence>
-        {review &&
-          (native ? (
-            <BundleReview
-              key="bundle"
-              media={media}
-              season={season}
-              episodes={review}
-              method={method}
-              destination={destination}
-              onClose={closeReview}
-              onMonitor={onMonitor}
-            />
-          ) : (
-            <DemoReview
-              key="demo-review"
-              media={media}
-              season={season}
-              episodes={review}
-              destination={destination}
-              onClose={closeReview}
-              onMonitor={onMonitor}
-            />
-          ))}
-      </Presence>
+      <SeasonDialogs media={media} selection={selection} onMonitor={onMonitor} />
     </>
   );
 }

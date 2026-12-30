@@ -20,6 +20,8 @@ import { Settings } from "./settings";
 import { FeedbackDialog } from "./feedback";
 import { Setup } from "./setup";
 import { SearchPalette } from "./search-palette";
+import { usePhone } from "./phone";
+import { PhoneDock, PhoneTopBar } from "./phone-shell";
 import { navigate, useRoute } from "./routing";
 import { notify, updateDemo, useSlice } from "./store";
 import { Confirm, Notices } from "./ui";
@@ -68,6 +70,7 @@ export function MovieBox() {
 function MovieBoxContent() {
   const { page, detail } = useRoute();
   const p = useSlice("preferences");
+  const phone = usePhone();
   const mainRef = useRef<HTMLElement>(null);
   const { instant, reduced } = useMotionPolicy();
   const transition = useMotionTransition("surface", true);
@@ -172,19 +175,22 @@ function MovieBoxContent() {
         <Setup />
       ) : (
         <div className="app">
-          <Sidebar
-            page={page}
-            detail={detail}
-            onFeedback={() => setFeedbackOpen(true)}
-            onSearch={() => setSearchOpen(true)}
-          />
+          {!phone && (
+            <Sidebar
+              page={page}
+              detail={detail}
+              onFeedback={() => setFeedbackOpen(true)}
+              onSearch={() => setSearchOpen(true)}
+            />
+          )}
           <motion.main
             ref={mainRef}
-            layout={instant || reduced ? false : "position"}
+            layout={phone || instant || reduced ? false : "position"}
             layoutDependency={p.sidebarCollapsed}
             transition={transition}
             className={`main ${detail && page !== "settings" ? "with-drawer" : ""}`}
           >
+            {phone && page !== "discover" && <PhoneTopBar onSearch={() => setSearchOpen(true)} />}
             {page === "discover" ? (
               <Discover detail={detail} onMonitor={monitor} onSearch={() => setSearchOpen(true)} />
             ) : page === "downloads" ? (
@@ -203,6 +209,7 @@ function MovieBoxContent() {
               <Settings section={detail} onFeedback={() => setFeedbackOpen(true)} />
             )}
           </motion.main>
+          {phone && <PhoneDock page={page} />}
         </div>
       )}
       <Presence>

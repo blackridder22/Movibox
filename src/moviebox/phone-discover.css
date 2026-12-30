@@ -1,0 +1,438 @@
+/* The phone's Discover: the billboard and its rows. See phone-billboard.tsx and phone-home.tsx. */
+@media (max-width: 959.98px) {
+  .page.phone-home {
+    display: block;
+    padding: 0 0 var(--phone-dock-room);
+    color: var(--phone-text);
+    font-size: 14px;
+  }
+  .phone-home > .banner,
+  .phone-home > .button,
+  .phone-home > .connect-card {
+    margin: 18px var(--phone-gutter) 0;
+  }
+  .phone-bill {
+    position: relative;
+    height: calc(426px + var(--phone-inset-top));
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+  .phone-bill > .title-art {
+    position: absolute;
+    top: calc(var(--phone-inset-top) - 26px);
+    left: 50%;
+    width: max(100%, 996px);
+    height: 560px;
+    background: none;
+    transform: translateX(-50%);
+  }
+  /* A poster is portrait already, so it fills the width of the screen, sharp. */
+  .phone-bill > .title-art.from-poster {
+    width: 100%;
+  }
+  :is(.phone-bill, .phone-title-art, .phone-wide) .title-art.from-poster img {
+    filter: none;
+    transform: none;
+    object-position: 50% 22%;
+  }
+  .phone-bill > .skeleton {
+    position: absolute;
+    inset: 0;
+    border-radius: 0;
+  }
+  .phone-bill::before,
+  .phone-bill::after,
+  .phone-title-art::before,
+  .phone-title-art::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .phone-bill::before,
+  .phone-title-art::before {
+    top: 0;
+    height: calc(74px + var(--phone-inset-top));
+    background: linear-gradient(
+      180deg,
+      var(--phone-ground) 0,
+      color-mix(in srgb, var(--phone-ground) 90%, transparent) 28%,
+      color-mix(in srgb, var(--phone-ground) 42%, transparent) 63%,
+      transparent 100%
+    );
+  }
+  .phone-bill::after {
+    bottom: 0;
+    height: 340px;
+    background: linear-gradient(
+      180deg,
+      transparent 0,
+      color-mix(in srgb, var(--phone-ground) 60%, transparent) 26%,
+      color-mix(in srgb, var(--phone-ground) 90%, transparent) 52%,
+      var(--phone-ground) 82%
+    );
+  }
+  .phone-bill-body {
+    position: absolute;
+    right: var(--phone-gutter);
+    bottom: 14px;
+    left: var(--phone-gutter);
+    z-index: 2;
+  }
+  .phone-bill-rank {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 20px;
+  }
+  .phone-chip {
+    padding: 3px 6px;
+    border-radius: 5px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 12px;
+  }
+  .phone-bill-rank > strong {
+    color: var(--phone-strong);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .phone-pager {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .phone-pager::before {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
+  }
+  .phone-pager > i {
+    width: 7px;
+    height: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--phone-strong) 30%, transparent);
+    transition: width var(--motion-popup) var(--ease-out);
+  }
+  .phone-pager > i.on {
+    width: 18px;
+    background: var(--phone-strong);
+  }
+  /* The design's logo sits 65 px between the lines around it, 290 px wide at most. */
+  .phone-bill-title > h1 {
+    margin: 6px 0 5px;
+    color: var(--phone-strong);
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 38px;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+  .phone-bill-title > .title-mark {
+    margin: 8px 0 7px;
+  }
+  .phone-bill-title > .title-mark img {
+    width: min(290px, 100%);
+    height: 50px;
+    object-position: left center;
+  }
+  .phone-facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 10px;
+    min-height: 20px;
+    color: color-mix(in srgb, var(--phone-strong) 74%, transparent);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+  .phone-mark {
+    padding: 1px 5px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--phone-strong) 42%, transparent);
+    color: var(--phone-strong);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 14px;
+  }
+  .phone-bill-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    max-width: 560px;
+    margin-top: 8px;
+    overflow: hidden;
+    color: color-mix(in srgb, var(--phone-strong) 84%, transparent);
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .phone-ready {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 16px;
+    margin-top: 10px;
+    padding-left: 3px;
+    color: var(--primary-ink);
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 16px;
+  }
+  .phone-ready.warning {
+    color: var(--warning);
+  }
+  .phone-ready.error {
+    color: var(--error);
+  }
+  .phone-ready.idle {
+    color: color-mix(in srgb, var(--phone-strong) 60%, transparent);
+  }
+  .phone-bill-actions {
+    display: flex;
+    gap: 8px;
+    max-width: 480px;
+    margin-top: 14px;
+  }
+  .phone-bill-actions > .phone-cap {
+    flex: 1;
+    height: 48px;
+    padding: 0 14px;
+    border-radius: 14px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .phone-bill-actions > .phone-bill-main {
+    flex: 1.35;
+    font-weight: 650;
+  }
+  .phone-bill-actions > .phone-bill-info {
+    flex: none;
+    width: 48px;
+    padding: 0;
+  }
+
+  @media (max-width: 345px) {
+    .phone-bill-actions > .phone-cap {
+      gap: 6px;
+      padding: 0 8px;
+      font-size: 14px;
+    }
+    .phone-bill-actions > .phone-cap:not(.phone-bill-main, .phone-bill-info) > svg {
+      display: none;
+    }
+  }
+
+  /* Rows */
+  .phone-row {
+    padding-top: 18px;
+  }
+  .phone-bill + .phone-row {
+    padding-top: 14px;
+  }
+  .phone-row-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 22px;
+    padding: 0 calc(var(--phone-gutter) - 6px) 0 var(--phone-gutter);
+  }
+  .phone-row-head > h2,
+  .phone-home .shelf-header h2 {
+    margin: 0;
+    overflow: hidden;
+    color: var(--phone-strong);
+    font-size: 17px;
+    font-weight: 650;
+    line-height: 22px;
+    letter-spacing: -0.02em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .phone-row-head > span {
+    flex: none;
+    padding-top: 3px;
+    color: color-mix(in srgb, var(--phone-strong) 50%, transparent);
+    font-size: 10px;
+    font-weight: 500;
+    line-height: 15px;
+    white-space: nowrap;
+  }
+  .phone-row-head > button {
+    position: relative;
+    display: flex;
+    flex: none;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: color-mix(in srgb, var(--phone-strong) 50%, transparent);
+  }
+  .phone-row-head > button::before {
+    content: "";
+    position: absolute;
+    inset: -16px -13px -10px;
+  }
+  .phone-rail {
+    display: flex;
+    gap: 10px;
+    /* The padding leaves room for the cards' outline, which the scroller would cut off. */
+    margin: 6px 0 -4px;
+    padding: 4px var(--phone-gutter);
+    overflow-x: auto;
+    scroll-padding-inline: var(--phone-gutter);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .phone-rail > * {
+    flex: none;
+    scroll-snap-align: start;
+  }
+  .phone-rail > .poster-card {
+    width: 116px;
+  }
+  .phone-rail-loading > .skeleton {
+    width: 208px;
+    height: 117px;
+    border-radius: 12px;
+  }
+  .phone-wide {
+    position: relative;
+    width: 208px;
+    height: 117px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 12px;
+    background: var(--phone-card);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--phone-strong) 8%, transparent);
+    text-align: left;
+  }
+  .phone-wide > .title-art {
+    height: 100%;
+  }
+  .phone-wide::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 74px;
+    background: linear-gradient(180deg, transparent, #08080ae0);
+  }
+  .phone-wide-tag {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 1;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: #08080abd;
+    box-shadow: inset 0 0 0 1px #ffffff29;
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 13px;
+  }
+  .phone-wide > h2 {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+    z-index: 1;
+    overflow: hidden;
+    color: #fff;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 20px;
+    letter-spacing: -0.03em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .phone-wide > .title-mark img {
+    width: 116px;
+    height: 32px;
+  }
+  .phone-rank {
+    position: relative;
+    width: 150px;
+    height: 150px;
+    margin-right: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+  }
+  .phone-rank.two-digits {
+    width: 214px;
+  }
+  .phone-rank > span {
+    position: absolute;
+    top: -15px;
+    left: -5px;
+    color: var(--phone-numeral);
+    font-size: 138px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.06em;
+  }
+  .phone-rank > img {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 100px;
+    height: 150px;
+    border-radius: 10px;
+    background: var(--phone-card);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--phone-strong) 8%, transparent),
+      -12px 0 22px -8px color-mix(in srgb, var(--phone-ground) 85%, transparent);
+    object-fit: cover;
+  }
+
+  /* The desktop shelves further down take the look of the rows above them. */
+  .phone-home .shelf {
+    gap: 6px;
+    padding-top: 18px;
+  }
+  .phone-home .shelf-header {
+    min-height: 22px;
+    padding: 0 var(--phone-gutter);
+  }
+  .phone-home .shelf-header h2 {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .phone-home :is(.shelf-note, .shelf-header .icon-button) {
+    display: none;
+  }
+  .phone-home .shelf-header .button {
+    min-height: 44px;
+    margin-block: -11px;
+  }
+  .phone-home .shelf-row {
+    gap: 10px;
+    margin: 0;
+    padding: 4px var(--phone-gutter);
+    scroll-padding-inline: var(--phone-gutter);
+  }
+  .phone-home .shelf-row > * {
+    flex-basis: 116px;
+  }
+  .phone-home .shelf-row > .wide-card {
+    flex-basis: 208px;
+  }
+  .phone-home .watchlist-card > .button {
+    min-height: 44px;
+  }
+}

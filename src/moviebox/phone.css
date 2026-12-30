@@ -1,0 +1,362 @@
+/*
+ * The phone layout: tokens, top bar, dock, and what every page needs to fit a narrow window.
+ * All of it sits behind the condition usePhone() reads in phone.ts, below the desktop window's
+ * smallest width, so nothing here reaches the desktop app.
+ */
+@media (max-width: 959.98px) {
+  :root {
+    --background: #08080a;
+    --stage: #08080a;
+    --phone-ground: #08080a;
+    --phone-text: #f4f4f5;
+    --phone-strong: #fff;
+    --phone-card: #141417;
+    --phone-track: #0f0f12;
+    --phone-line: #ffffff12;
+    --phone-numeral: #303038;
+    --phone-glass: #141417d1;
+    --phone-glass-shadow: inset 0 0 0 1px #ffffff1f, 0 18px 40px -10px #000000e6;
+    --phone-cap: linear-gradient(180deg, #38383e, #28282d 48%, #212125);
+    --phone-cap-shadow: inset 0 1px 0 #ffffff2e, inset 0 -1px 0 #00000059, 0 0 0 1px #00000099;
+    --phone-lime: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--primary) 62%, #fff),
+      var(--primary) 50%,
+      color-mix(in srgb, var(--primary) 86%, #000)
+    );
+    --phone-lime-shadow: inset 0 1px 0 #ffffffbf, inset 0 -1px 0 #00000059, 0 0 0 1px #00000099;
+    /* The design leaves the notch and the home indicator free; without them a small margin stays. */
+    --phone-inset-top: max(env(safe-area-inset-top, 0px), 12px);
+    --phone-inset-bottom: max(env(safe-area-inset-bottom, 0px), 12px);
+    --phone-inset-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --phone-gutter: calc(20px + var(--phone-inset-side));
+    --phone-edge: calc(16px + var(--phone-inset-side));
+    --phone-dock-room: calc(var(--phone-inset-bottom) + 56px + 24px);
+  }
+  :root[data-theme="light"] {
+    --background: #f4f4f6;
+    --stage: #f4f4f6;
+    --phone-ground: #f4f4f6;
+    --phone-text: #18181b;
+    --phone-strong: #101013;
+    --phone-card: #fff;
+    --phone-track: #e8e8ec;
+    --phone-line: #0000001a;
+    --phone-numeral: #d3d3da;
+    --phone-glass: #fffffff0;
+    --phone-glass-shadow: inset 0 0 0 1px #0000001f, 0 18px 40px -14px #00000066;
+    --phone-cap: linear-gradient(180deg, #fff, #f5f5f7 48%, #ededf0);
+    --phone-cap-shadow: inset 0 1px 0 #fff, 0 0 0 1px #00000026, 0 2px 4px -2px #00000040;
+  }
+
+  /* Shell: the panes lose their frames and the page fills the screen. */
+  .app {
+    display: block;
+    padding: 0;
+  }
+  .main {
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .page {
+    --page-gutter: 16px;
+    padding: var(--page-gutter) var(--phone-edge) var(--phone-dock-room);
+    border: 0;
+    border-radius: 0;
+  }
+  .page > .stage-bar,
+  .page > .page-header {
+    margin-inline: calc(-1 * var(--phone-edge));
+    padding-inline: var(--phone-edge);
+  }
+  /* Details open over the whole screen instead of beside a list there is no room for. */
+  .main > .drawer {
+    position: fixed;
+    inset: var(--phone-inset-top) calc(8px + var(--phone-inset-side)) var(--phone-inset-bottom);
+    width: auto;
+    z-index: 60;
+  }
+  .drawer .inspector-hint {
+    display: none;
+  }
+  .inspector-art-actions {
+    gap: 8px;
+  }
+  .glass-button {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .modal-viewport {
+    padding: var(--phone-inset-top) 12px var(--phone-inset-bottom);
+  }
+  .modal {
+    max-height: 100%;
+  }
+  .notices {
+    right: 12px;
+    left: 12px;
+    bottom: calc(var(--phone-dock-room) - 8px);
+    z-index: 200;
+  }
+
+  /* Keys: the design's raised controls. */
+  .phone-cap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--phone-cap);
+    box-shadow: var(--phone-cap-shadow);
+    color: var(--phone-text);
+    font-family: inherit;
+    letter-spacing: -0.012em;
+    white-space: nowrap;
+    text-decoration: none;
+    transition:
+      transform var(--motion-fast) var(--ease-out),
+      opacity var(--motion-fast) ease;
+  }
+  .phone-cap.lime {
+    background: var(--phone-lime);
+    box-shadow: var(--phone-lime-shadow);
+    color: var(--on-primary);
+  }
+  :root[data-motion-input="pointer"] .phone-cap:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  /* Keys are drawn 40 px high; the area that takes a tap is 44. */
+  .phone-top .phone-cap::before,
+  .phone-top .notification-bell::before,
+  .glass-button::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+  }
+  .phone-mono {
+    font-family: var(--font-mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .phone-dot {
+    display: block;
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary-ink);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-ink) 16%, transparent);
+  }
+  .phone-dot.warning {
+    background: var(--warning);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 16%, transparent);
+  }
+  .phone-dot.error {
+    background: var(--error);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--error) 16%, transparent);
+  }
+  .phone-dot.idle {
+    background: var(--subtle);
+    box-shadow: none;
+  }
+
+  /* Top bar */
+  .phone-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    height: 44px;
+    margin: var(--phone-inset-top) var(--phone-edge) 0;
+  }
+  .phone-top.over {
+    position: absolute;
+    top: var(--phone-inset-top);
+    right: var(--phone-edge);
+    left: var(--phone-edge);
+    z-index: 2;
+    margin: 0;
+  }
+  .phone-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    color: var(--phone-strong);
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  .phone-brand-tile {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+  .phone-brand-tile .brand-mark {
+    width: 20px;
+    height: 20px;
+    background: var(--on-primary);
+  }
+  .phone-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .phone-account {
+    height: 40px;
+    padding: 0 13px 0 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .phone-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .phone-top .notification-bell {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--phone-cap);
+    box-shadow: var(--phone-cap-shadow);
+    color: var(--phone-text);
+  }
+  .phone-top .notification-bell > svg {
+    width: 18px;
+    height: 18px;
+  }
+  .phone-top .notification-bell > b {
+    top: -3px;
+    right: -3px;
+    box-shadow: 0 0 0 2px var(--phone-ground);
+  }
+
+  /* Dock */
+  .phone-dock-wrap {
+    position: fixed;
+    inset: auto 0 var(--phone-inset-bottom);
+    z-index: 40;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .phone-dock-wrap::before {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: calc(-1 * var(--phone-inset-bottom));
+    left: 0;
+    height: calc(var(--phone-inset-bottom) + 98px);
+    background: linear-gradient(
+      180deg,
+      transparent,
+      color-mix(in srgb, var(--phone-ground) 55%, transparent) 60%,
+      color-mix(in srgb, var(--phone-ground) 90%, transparent)
+    );
+  }
+  /* A title page puts its download bar where the dock would be. */
+  .app:has(.phone-title) > .phone-dock-wrap {
+    display: none;
+  }
+  .phone-dock,
+  .phone-bar {
+    background: var(--phone-glass);
+    box-shadow: var(--phone-glass-shadow);
+    backdrop-filter: blur(20px) saturate(1.6);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  }
+  .phone-dock {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 56px;
+    padding: 6px;
+    border-radius: 28px;
+    pointer-events: auto;
+  }
+  .phone-dock-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    color: color-mix(in srgb, var(--phone-strong) 76%, transparent);
+    text-decoration: none;
+  }
+  .phone-dock-item.on {
+    width: auto;
+    padding: 0 17px 0 13px;
+    color: var(--phone-strong);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .phone-dock-item.on > svg {
+    color: var(--primary-ink);
+  }
+  .phone-badge {
+    position: absolute;
+    top: 3px;
+    right: 2px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--primary);
+    box-shadow: 0 0 0 2px #1b1b1f;
+    color: var(--on-primary);
+    font: 700 10px/16px var(--font-mono);
+    letter-spacing: 0;
+    text-align: center;
+  }
+  :root[data-theme="light"] .phone-badge {
+    box-shadow: 0 0 0 2px #fff;
+  }
+
+  /* Pages without a phone design yet: long rows wrap instead of running off the screen. */
+  .stats {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .connect-card {
+    flex-wrap: wrap;
+  }
+  .popover {
+    max-width: calc(100vw - 24px);
+  }
+}
+@media (max-width: 959.98px) and (prefers-reduced-motion: reduce) {
+  .phone-cap:active {
+    transform: none !important;
+  }
+}
+@media (max-width: 959.98px) {
+  :root[data-motion="Reduce"] .phone-cap:active {
+    transform: none !important;
+  }
+}
+/* The smallest phones: the dock keeps its targets and gives up the space around the label. */
+@media (max-width: 345px) {
+  .phone-dock {
+    gap: 0;
+    padding: 6px 4px;
+  }
+  .phone-dock-item.on {
+    gap: 6px;
+    padding: 0 10px 0 8px;
+  }
+  .phone-brand > span:last-child {
+    display: none;
+  }
+}

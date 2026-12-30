@@ -3,9 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search, SlidersHorizontal, X } from "./icons";
 import { backend, native } from "./backend";
 import { CatalogHome, FeedHome } from "./discover-home";
-import { feedLists, useFeed, useGenres, type FeedKind } from "./feeds";
+import { feedLists, useFeed, useGenres, type FeedKind, type FeedList } from "./feeds";
 import { catalog, registerMedia } from "./model";
 import { MoviePage } from "./movie-page";
+import { useKeptScroll, usePhone } from "./phone";
+import { PhoneCatalogHome, PhoneFeedHome, PhoneHomeSkeleton } from "./phone-home";
+import { PhoneMovie } from "./phone-movie";
+import { PhoneSeries } from "./phone-series";
+import { PhoneTopBar } from "./phone-shell";
 import { PosterGrid, PosterSkeletons } from "./poster-grid";
 import { navigate, replaceDetail, routeParam } from "./routing";
 import { notify, recordRecentSearch, updateDemo, useSlice } from "./store";
@@ -57,6 +62,7 @@ export function Discover({
 }) {
   const scenario = useSlice("scenario");
   const library = useSlice("library");
+  const phone = usePhone();
   const tmdb = useTmdbCatalog();
   const settings = useCatalogSettings();
   const tabParam = routeParam("tab");
@@ -231,6 +237,14 @@ export function Discover({
     setRating(ratings[0]!);
   };
   const closeDetail = () => navigate("discover", undefined, routeParams(tab, query, list));
+  const phoneHome = phone && browsing && !error && preview !== "empty";
+  useKeptScroll(phoneHome && !detail ? page : null, "discover");
+  if (media && phone) {
+    const Title = media.kind === "series" ? PhoneSeries : PhoneMovie;
+    return (
+      <Title key={`${media.id}-${media.episodes.length}`} media={media} onMonitor={onMonitor} />
+    );
+  }
   if (media?.kind === "series")
     return (
       <Season key={`${media.id}-${media.episodes.length}`} media={media} onMonitor={onMonitor} />
@@ -239,35 +253,76 @@ export function Discover({
     return <MoviePage key={media.id} media={media} onMonitor={onMonitor} />;
   if (native && detail?.startsWith("tmdb:") && !media)
     return (
-      <section className="page">
-        <Header
-          title={cachedMedia?.title ?? "Title details"}
-          subtitle="Loading episode metadata from TMDB."
-        />
-        {detailError.id === detail ? (
-          <Empty title="Couldn't load this title" description={detailError.message}>
-            <ActionGroup>
+      <>
+        {phone && <PhoneTopBar onSearch={onSearch} />}
+        <section className="page">
+          <Header
+            title={cachedMedia?.title ?? "Title details"}
+            subtitle="Loading episode metadata from TMDB."
+          />
+          {detailError.id === detail ? (
+            <Empty title="Couldn't load this title" description={detailError.message}>
+              <ActionGroup>
+                <Button onClick={() => navigate("discover")}>Back to Discover</Button>
+                <Button
+                  onClick={() => {
+                    setDetailError({ id: "", message: "" });
+                    setDetailRevision((v) => v + 1);
+                  }}
+                >
+                  Retry
+                </Button>
+              </ActionGroup>
+            </Empty>
+          ) : (
+            <Banner title="Loading title…">
+              MoviBox is matching title and episode IDs before searching sources.{" "}
               <Button onClick={() => navigate("discover")}>Back to Discover</Button>
-              <Button
-                onClick={() => {
-                  setDetailError({ id: "", message: "" });
-                  setDetailRevision((v) => v + 1);
-                }}
-              >
-                Retry
-              </Button>
-            </ActionGroup>
-          </Empty>
+            </Banner>
+          )}
+        </section>
+      </>
+    );
+  if (phoneHome) {
+    const home = {
+      owned,
+      onOpen: openMedia,
+      onSearch,
+      onMonitor,
+      onList: (next: FeedKind, nextList: FeedList) =>
+        go({ tab: next, list: tmdb ? nextList : undefined }),
+      onMonitoring: () => navigate("monitoring"),
+    };
+    return (
+      <section className="page phone-home" ref={setPage}>
+        {loading ? (
+          <PhoneHomeSkeleton onSearch={onSearch} />
+        ) : tmdb ? (
+          <PhoneFeedHome {...home} />
         ) : (
-          <Banner title="Loading title…">
-            MoviBox is matching title and episode IDs before searching sources.{" "}
-            <Button onClick={() => navigate("discover")}>Back to Discover</Button>
+          <PhoneCatalogHome
+            {...home}
+            movies={movieItems}
+            series={seriesItems}
+            onConnect={() => navigate("settings", "Catalog")}
+          />
+        )}
+        {warning && (
+          <Banner title="Catalog fallback" tone="warning">
+            {warning}
           </Banner>
+        )}
+        {!native && loading && (
+          <Button onClick={() => updateDemo((s) => ({ ...s, scenario: "normal" }))}>
+            Finish demo loading
+          </Button>
         )}
       </section>
     );
+  }
   return (
     <>
+      {phone && <PhoneTopBar onSearch={onSearch} />}
       <section className="page discover-page" ref={setPage}>
         <header className="stage-bar">
           <HistoryButtons />

@@ -35,6 +35,9 @@ const subscribe = (listener: () => void) => {
 /** Speeds seen over the last minute, one reading each time the downloads change. */
 export const useSpeedReadings = () => useSyncExternalStore(subscribe, () => readings);
 
+/** The preview has no disk to measure; its pages describe the same made-up volume. */
+const previewFree = 357.4;
+
 export type DiskSpace = { free: number; total: number };
 
 /** Free space at the library folder, read again when the folder or `revision` changes. */
@@ -51,4 +54,10 @@ export function useDiskSpace(folder: string, revision: number) {
     };
   }, [folder, revision]);
   return disk;
+}
+
+/** Free space in GB. Undefined until the desktop app has measured it. */
+export function useFreeSpace(folder: string, revision: number) {
+  const disk = useDiskSpace(folder, revision);
+  return native ? disk && disk.free / 1e9 : previewFree;
 }

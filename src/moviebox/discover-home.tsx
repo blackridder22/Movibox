@@ -143,7 +143,7 @@ const cards = (items: Media[], { selected, owned, onOpen }: Shared) =>
   ));
 
 // A shelf asks for its titles only once it is about to scroll into view.
-function FeedShelf({
+export function FeedShelf({
   kind,
   list,
   title,
@@ -210,7 +210,7 @@ function monitorScope(rule: Rule) {
       : "All episodes";
 }
 
-function MonitorShelf({
+export function MonitorShelf({
   index,
   selected,
   onOpen,

@@ -1,17 +1,16 @@
-import { useMemo, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { TitleArt, TitleMark } from "./artwork";
-import { native } from "./backend";
 import { Shelf } from "./discover-home";
-import { useFeed } from "./feeds";
 import { ChevronRight, Download, Monitor } from "./icons";
 import { Presence } from "./motion";
 import { PosterCard } from "./poster-grid";
 import { navigate } from "./routing";
+import { useSimilarMovies } from "./similar-titles";
 import { SearchNotes, SourceCard, SourceList, SourceStatus, SourceWarnings } from "./source-list";
 import { HistoryButtons, TitleMeta } from "./title-details";
 import { PrepareConfirm, useSourceDownload, useTitleKeys } from "./title-download";
 import { Credits, TrailerButton } from "./title-inspector";
-import { runtimeLabel, useCatalogSettings, useTmdbCatalog } from "./titles";
+import { runtimeLabel } from "./titles";
 import { Button, Field, FolderChoice } from "./ui";
 import type { Media } from "./types";
 
@@ -27,16 +26,7 @@ const openTitle = (item: Media) =>
 export function MoviePage({ media, onMonitor }: { media: Media; onMonitor: (id: string) => void }) {
   const download = useSourceDownload(media);
   const { rows, release, search } = download;
-  const tmdb = useTmdbCatalog();
-  const settings = useCatalogSettings();
-  const similar = useFeed("movie", "similar", media.tmdbId ? { id: media.tmdbId } : undefined, {
-    enabled: !native || (tmdb && !!media.tmdbId),
-    settings,
-  });
-  const related = useMemo(
-    () => similar.items.filter((item) => item.id !== media.id).slice(0, 20),
-    [media.id, similar.items],
-  );
+  const related = useSimilarMovies(media);
   const available = qualities.filter(([, height]) => rows.some((row) => row.height === height));
   const ready = rows.filter((row) => row.state === "ready" || row.state === "direct").length;
   useTitleKeys({ M: () => onMonitor(media.id), Enter: download.start });

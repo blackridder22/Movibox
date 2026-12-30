@@ -1,9 +1,10 @@
 import "./source-list.css";
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { LogsDialog } from "./activity";
 import { native } from "./backend";
 import { LoaderCircle } from "./icons";
 import { Presence } from "./motion";
+import { moveFocus } from "./radio-keys";
 import { navigate } from "./routing";
 import {
   failureLine,
@@ -85,19 +86,6 @@ export function SourceCard({ row }: { row: SourceView }) {
       )}
     </div>
   );
-}
-
-function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]"));
-  const next =
-    rows[
-      rows.indexOf(document.activeElement as HTMLButtonElement) +
-        (event.key === "ArrowDown" ? 1 : -1)
-    ];
-  if (!next) return;
-  event.preventDefault();
-  next.focus();
 }
 
 /**

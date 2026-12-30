@@ -86,6 +86,10 @@ export type SourceView = {
   origin: SourceOrigin;
   /** Quality and release type: "4K · WEB-DL · Dolby Vision · HEVC". */
   headline: string;
+  /** The parts of the headline, each empty when the release does not say. */
+  type: string;
+  hdr: string;
+  codec: string;
   /** Audio language and format: "English · Atmos". */
   audio: string;
   /** The release name as the origin wrote it; empty when it sent none. */
@@ -114,7 +118,8 @@ export type SourceView = {
 
 export const sizeLabel = (size: number | null) => (size ? `${size.toFixed(1)} GB` : "Size unknown");
 
-const heightLabel = (height: number) => (height >= 2160 ? "4K" : height > 0 ? `${height}p` : "");
+export const heightLabel = (height: number) =>
+  height >= 2160 ? "4K" : height > 0 ? `${height}p` : "";
 
 const heightIn = (text: string) =>
   /\b(4k|2160p)\b/i.test(text) ? 2160 : Number(/\b(\d{3,4})p\b/i.exec(text)?.[1] ?? 0);
@@ -177,6 +182,9 @@ export function describeSource(source: Source): SourceView {
     id: source.id,
     origin: source.origin ?? legacyOrigin(source),
     headline: headline(source, height) || "Quality not stated",
+    type: source.cinema ? "Cinema recording" : (source.type ?? ""),
+    hdr: source.hdr ?? "",
+    codec: source.codec ?? "",
     audio: audio(source),
     releaseTitle: (source.releaseTitle ?? "").trim(),
     size: source.size,
