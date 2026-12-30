@@ -33,7 +33,7 @@ Run the installer workflow with `signed=true` only after configuring these prere
 Collect one signed updater artifact per supported platform. Give each artifact a unique filename (including architecture) and rename its `.sig` file alongside it. macOS uses `.app.tar.gz`, Windows uses the NSIS `.exe`, Linux uses `.AppImage`. DMGs and DEBs are installers, not updater payloads.
 
 ```sh
-node scripts/release.mjs manifest 0.9.22 https://YOUR-HOST/releases/0.9.22/ release-output \
+node scripts/release.mjs manifest 1.0.0 https://YOUR-HOST/releases/1.0.0/ release-output \
   darwin-aarch64=/path/MoviBox-aarch64.app.tar.gz \
   linux-x86_64=/path/MoviBox-x86_64.AppImage
 ```

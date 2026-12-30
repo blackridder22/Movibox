@@ -1,6 +1,6 @@
 [package]
 name = "movibox"
-version = "0.9.22"
+version = "1.0.0"
 description = "A Stremio-powered automatic movie and series downloader"
 edition = "2021"
 
