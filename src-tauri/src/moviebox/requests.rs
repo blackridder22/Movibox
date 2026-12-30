@@ -346,7 +346,7 @@ impl Default for Coordinator {
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(10))
                 .timeout(Duration::from_secs(30))
-                .user_agent("MoviBox/0.9.21")
+                .user_agent(concat!("MoviBox/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .expect("HTTP client"),
         }
