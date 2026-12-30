@@ -6,6 +6,8 @@ import { BrandMark } from "./brand";
 import { Keyboard, Monitor, Zap } from "./icons";
 import { Presence } from "./motion";
 import { usePhone } from "./phone";
+import { placeLabel } from "./phone-labels";
+import { useVideoPlace } from "./phone-place";
 import { PhoneStorage } from "./phone-storage";
 import { providers } from "./provider-connection";
 import { navigate } from "./routing";
@@ -33,7 +35,7 @@ const steps = [
     title: worded("Choose your download folder", "Your videos stay on this phone"),
     about: worded(
       "Choose where MoviBox should save your files.",
-      "There is nothing to choose here: MoviBox has its own place on this phone.",
+      "MoviBox saves what you download on this phone. Android decides where an app may keep its files.",
     ),
   },
   {
@@ -113,6 +115,7 @@ export function Setup() {
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(step);
   const phone = usePhone();
+  const place = useVideoPlace();
   useEffect(() => {
     if (shown.current === step) return;
     shown.current = step;
@@ -170,7 +173,7 @@ export function Setup() {
               ) : step === 2 ? (
                 <>
                   {handheld ? (
-                    <PhoneStorage folder={p.folder} />
+                    <PhoneStorage folder={p.folder} place={place} />
                   ) : (
                     <>
                       <Field label="Download folder">
@@ -211,7 +214,7 @@ export function Setup() {
                     </div>
                     <div>
                       <dt>{worded("Download folder", "Videos are kept in")}</dt>
-                      <dd>{worded(p.folder, "MoviBox’s own storage on this phone")}</dd>
+                      <dd>{worded(p.folder, placeLabel(place))}</dd>
                     </div>
                   </dl>
                   <Banner title={native ? "Your workspace is ready" : "Your preview is ready"}>

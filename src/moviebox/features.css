@@ -1903,6 +1903,9 @@ img[data-state="failed"] {
 .phone-storage-path {
   overflow-wrap: anywhere;
 }
+.banner .phone-storage-action {
+  margin-top: var(--space-12);
+}
 .banner-description {
   margin-top: 4px;
   color: var(--muted);

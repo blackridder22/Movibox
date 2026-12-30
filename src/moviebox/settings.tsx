@@ -24,6 +24,7 @@ import { BrandMark } from "./brand";
 import { defaultPreferences } from "./model";
 import { usePhone } from "./phone";
 import { PhoneSettingsList, PhoneSettingsSection } from "./phone-settings";
+import { useVideoPlace } from "./phone-place";
 import { PhoneStorage } from "./phone-storage";
 import { leaveTo, navigate, routeParam } from "./routing";
 import { demoHandoff, notify, preference, resetDemo, updateDemo, useSlice } from "./store";
@@ -305,6 +306,7 @@ function StorageSettings() {
   const scenario = useSlice("scenario");
   const [disk, setDisk] = useState<{ free: number; total: number }>();
   const [storageError, setStorageError] = useState("");
+  const place = useVideoPlace();
   const checkStorage = () => {
     void backend<{ free: number; total: number }>("storage")
       .then((v) => {
@@ -326,7 +328,7 @@ function StorageSettings() {
         )}
       />
       {handheld ? (
-        <PhoneStorage folder={p.folder} />
+        <PhoneStorage folder={p.folder} place={place} />
       ) : (
         <SettingRow title="Library location" description={`Current location: ${p.folder}`}>
           <FolderChoice
@@ -371,7 +373,7 @@ function StorageSettings() {
         title="Movie folder"
         description={worded(
           "New movies are saved below the library location.",
-          "New movies are saved in this folder inside MoviBox’s storage.",
+          "New movies are saved in this folder, inside the one shown above.",
         )}
       />
       <TextPreference

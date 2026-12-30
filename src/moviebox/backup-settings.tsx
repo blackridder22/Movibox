@@ -306,7 +306,7 @@ export function BackupSettings() {
               <Banner title="Different operating system">
                 {worded(
                   "The default download folder stays unchanged. Review restored rule destinations; file paths are not translated between systems.",
-                  "Videos stay on the device they were downloaded to. Before you resume a restored monitor, open its settings and save them once, so that it saves on this phone.",
+                  "Videos stay on the device they were downloaded to. A restored monitor saves what it finds next on this phone.",
                 )}
               </Banner>
             )}

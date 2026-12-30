@@ -3,8 +3,10 @@ package app.movibox
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
@@ -114,6 +116,55 @@ class DevicePlugin(private val activity: Activity) : Plugin(activity) {
     } catch (missing: ActivityNotFoundException) {
       invoke.reject("Could not open Android's notification settings")
     }
+  }
+
+  /**
+   * Whether Android lets MoviBox use the phone's shared storage, and the folder it keeps videos in
+   * there. Android has had the switch for it since version 11.
+   */
+  @Command
+  fun storage(invoke: Invoke) {
+    val offered = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    val allowed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()
+    val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "MoviBox")
+    invoke.resolve(
+      JSObject()
+        .put("offered", offered)
+        .put("allowed", allowed)
+        .put("folder", folder.absolutePath)
+    )
+  }
+
+  /** Opens Android's "All files access" switch for MoviBox. Only the person holding the phone turns it. */
+  @Command
+  fun storageSettings(invoke: Invoke) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+      invoke.reject("This version of Android has no such setting")
+      return
+    }
+    val own = Intent(
+      Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+      Uri.fromParts("package", activity.packageName, null)
+    )
+    try {
+      try {
+        activity.startActivity(own)
+      } catch (missing: ActivityNotFoundException) {
+        // Some phones only have the list of every app.
+        activity.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+      }
+      invoke.resolve()
+    } catch (missing: ActivityNotFoundException) {
+      invoke.reject("Could not open Android's file access settings")
+    }
+  }
+
+  /** Tells Android's media index that a file was written or removed, so other apps list it now. */
+  @Command
+  fun indexFile(invoke: Invoke) {
+    val path = invoke.parseArgs(FileArgs::class.java).path
+    MediaScannerConnection.scanFile(activity.applicationContext, arrayOf(path), null, null)
+    invoke.resolve()
   }
 
   /** Dark icons in the status and navigation bars over a light page, light ones over a dark page. */

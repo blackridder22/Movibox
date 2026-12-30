@@ -1,6 +1,8 @@
 //! What MoviBox needs from an Android phone and gets elsewhere on a desktop: a place for account
-//! keys, another app to play a video, the system's notifications, and leave to keep downloading
-//! while it is out of sight. `DevicePlugin.kt` in the Android project is the other half.
+//! keys, a folder for videos, another app to play one, the system's notifications, and leave to
+//! keep downloading while it is out of sight. `DevicePlugin.kt` in the Android project is the
+//! other half.
+use super::{strv, Runtime};
 use crate::acquisition::AcquisitionState;
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Value};
@@ -119,6 +121,77 @@ impl keyring::credential::CredentialApi for VaultEntry {
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+/// Where this phone keeps videos.
+pub(crate) struct VideoPlace {
+    /// In the phone's shared Movies folder, which other apps read and which outlasts MoviBox.
+    /// Otherwise in MoviBox's own storage, which Android empties when MoviBox is uninstalled.
+    pub(crate) shared: bool,
+    /// Android has a switch that allows the shared folder.
+    pub(crate) offered: bool,
+    pub(crate) folder: PathBuf,
+    /// The folder in MoviBox's own storage, where videos went while `shared` was off.
+    pub(crate) own: PathBuf,
+}
+
+#[derive(Deserialize)]
+struct Storage {
+    offered: bool,
+    allowed: bool,
+    folder: PathBuf,
+}
+
+fn video_place() -> Result<VideoPlace, String> {
+    let storage = ask::<Storage>("storage", json!({}))?;
+    let own = DEVICE
+        .get()
+        .ok_or("The Android side of MoviBox has not started")?
+        .app
+        .path()
+        .download_dir()
+        .map_err(|_| "MoviBox's own storage is unavailable")?
+        .join("MoviBox");
+    Ok(VideoPlace {
+        shared: storage.allowed,
+        offered: storage.offered,
+        folder: if storage.allowed {
+            storage.folder
+        } else {
+            own.clone()
+        },
+        own,
+    })
+}
+
+impl Runtime {
+    /// Nobody chooses a folder on a phone: Android's permission decides between the two places.
+    /// The saved setting follows it, so every page names the folder in use.
+    pub(crate) fn video_place(&self) -> Result<VideoPlace, String> {
+        let place = video_place()?;
+        let mut preferences = self
+            .get("settings", "preferences")?
+            .ok_or("Settings missing")?;
+        if Path::new(strv(&preferences, "folder")) != place.folder {
+            preferences["folder"] = json!(place.folder);
+            self.put("settings", "preferences", &preferences)?;
+        }
+        Ok(place)
+    }
+}
+
+/// Opens the switch in Android's settings that allows the shared folder.
+pub(crate) fn open_storage_settings() -> Result<(), String> {
+    ask::<Value>("storageSettings", json!({})).map(|_| ())
+}
+
+/// Tells Android's media index that a file was written or removed. Left alone, gallery and
+/// player apps would list a new video only after the phone's next scan of its storage.
+pub(crate) fn index_file(path: &Path) {
+    let path = path.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = ask::<Value>("indexFile", json!({"path": path}));
+    });
 }
 
 /// Hands a downloaded file to whichever app on the phone plays it.
@@ -295,9 +368,19 @@ fn offer_notifications() {
     }
 }
 
+/// What MoviBox sets going on a phone when it starts.
+pub(crate) fn start(runtime: &Runtime, app: AppHandle) {
+    // Android's permission can change while MoviBox is closed.
+    let settings = runtime.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = settings.video_place();
+    });
+    keep_downloading(app);
+}
+
 /// Android suspends an app that is out of sight within seconds. While something is downloading,
 /// the Android side holds a foreground service, which keeps MoviBox running with the screen off.
-pub(crate) fn keep_downloading(app: AppHandle) {
+fn keep_downloading(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut shown = 0;
         loop {

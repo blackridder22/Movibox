@@ -7,6 +7,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Videos go to the phone's shared Movies/MoviBox folder, where other apps find them and
+         where they outlast MoviBox. Android grants nothing on install: the user turns this on in
+         its settings, and until then videos stay in MoviBox's own storage. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
     <!-- The notification library asks to run at start-up, to restore notifications set for a
          later time. MoviBox sets none, so it does not ask. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />

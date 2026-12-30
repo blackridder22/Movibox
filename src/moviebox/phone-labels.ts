@@ -117,3 +117,24 @@ export function filterSources(rows: SourceView[], filter: SourceFilter) {
   if (filter === "Cached") return rows.filter(isCached);
   return rows.filter((row) => heightLabel(row.height) === filter);
 }
+
+/** Where an Android phone keeps videos, as "storage.place" answers. */
+export type VideoPlace = {
+  /** In the phone's shared Movies folder. Otherwise in MoviBox's own storage. */
+  shared: boolean;
+  /** Android has a switch that allows the shared folder. */
+  offered: boolean;
+  folder: string;
+  /** The folder in MoviBox's own storage, where videos went while `shared` was off. */
+  own: string;
+};
+
+/** The place in a few words, for a summary. */
+export function placeLabel(place: VideoPlace | undefined) {
+  return place?.shared ? "Movies › MoviBox on this phone" : "MoviBox’s own storage on this phone";
+}
+
+/** True when one of the files is kept inside the folder. */
+export function keptIn(paths: string[], folder: string) {
+  return paths.some((path) => path.startsWith(`${folder}/`));
+}

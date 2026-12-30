@@ -1,8 +1,8 @@
 # MoviBox on Android
 
 The Android app is the same MoviBox: the same interface code, the same Rust queue, search and
-monitoring. This page lists what a phone does differently, how to build the package, and what has
-been tested.
+monitoring. This page lists what a phone does differently, how to build the package, and where
+the Android code is.
 
 ## What is different on a phone
 
@@ -10,7 +10,7 @@ been tested.
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Layout                      | The phone layout (bottom dock, full-screen pages and sheets). It is used whenever the window is narrower than 960 px.                                                                                                                     |
 | Saved keys                  | Sealed with a key held by the Android Keystore and kept in MoviBox's private storage. They are never written to settings, logs, backups or exports. Uninstalling MoviBox removes them.                                                    |
-| Where videos go             | MoviBox's own folder on the phone's shared storage: `Android/data/app.movibox/files/Download/MoviBox`. There is no folder to choose. **Android deletes this folder when MoviBox is uninstalled.**                                         |
+| Where videos go             | `Movies/MoviBox` on the phone's shared storage once you allow "All files access" (see below). Until then MoviBox's own storage, which **Android deletes when MoviBox is uninstalled**. There is no folder to choose.                      |
 | Removing a file             | A phone has no Trash. Removing a library file deletes it for good, and the confirmation says so.                                                                                                                                          |
 | Play                        | Hands the one file to the video player app you choose, with permission to read that file only. A player opened this way cannot see a subtitle file lying next to the video.                                                               |
 | Downloads in the background | A permanent notification ("1 download in progress") keeps MoviBox running while it downloads, with the screen off too. Swiping MoviBox away from the recent apps stops the downloads; they resume where they were when you open it again. |
@@ -25,6 +25,25 @@ older built-in torrent engine. Downloads on a phone go through your debrid provi
 
 Android 15 and later let this kind of background work run for about six hours a day while the app
 is out of sight. After that Android stops it and the downloads wait until MoviBox is opened.
+
+### The "All files access" permission
+
+With this permission MoviBox saves videos in `Movies/MoviBox`, where your Files app and other
+players find them and where they stay when MoviBox is uninstalled. Android has one switch for
+writing whole folders to the shared storage, and it covers every file there. MoviBox uses it only
+for `Movies/MoviBox`.
+
+Nothing is granted when the package is installed. The switch is in Android's settings: Setup and
+Settings → Storage open that screen, and it can be turned off again there. Without it, and on
+Android 10 or older, which has no such switch, videos go to MoviBox's own storage
+(`Android/data/app.movibox/files/Download/MoviBox`). Turning the switch off closes MoviBox;
+videos already in `Movies/MoviBox` stay where they are, and a download that was writing there
+fails until the switch is back on. Videos downloaded before the switch was turned on are not
+moved.
+
+Google Play accepts this permission only from apps that cannot work without it, such as file
+managers, and reviews each request. A package meant for Play would have to leave it out and keep
+videos in MoviBox's own storage.
 
 ## Building the package
 
@@ -80,8 +99,9 @@ can be signed with Android's debug key:
 ```
 
 A package signed with the debug key cannot later be replaced by one signed with your own key.
-Android asks you to uninstall first, and that deletes MoviBox's data and its video folder. Save a
-copy of your library (Settings → Backup) and move your videos before switching keys.
+Android asks you to uninstall first, and that deletes MoviBox's data and the videos in its own
+storage. Videos in `Movies/MoviBox` stay on the phone. Save a copy of your library (Settings →
+Backup) before switching keys.
 
 ## The Android code
 

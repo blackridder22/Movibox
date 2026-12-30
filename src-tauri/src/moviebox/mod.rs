@@ -329,6 +329,14 @@ impl Runtime {
         filename: &str,
     ) -> Result<String, String> {
         let p = self.prefs()?;
+        // A phone has one place for videos and nobody chooses it there, so a rule or a queued
+        // search that names a folder, an earlier one or a desktop's from a backup, saves there too.
+        #[cfg(target_os = "android")]
+        let root: PathBuf = {
+            let _ = requested;
+            self.video_place()?.folder
+        };
+        #[cfg(not(target_os = "android"))]
         let root = if requested.is_empty() {
             PathBuf::from(strv(&p, "folder"))
         } else {
@@ -492,6 +500,8 @@ pub(crate) fn job_changed(app: &AppHandle, job: &AcquisitionJob, previous: &str)
     }
     if job.status == "done" && previous != "done" {
         media_server::download_finished(app, &runtime);
+        #[cfg(target_os = "android")]
+        device::index_file(Path::new(&job.path));
     }
     if job.status == "done"
         && runtime
@@ -524,7 +534,14 @@ pub(crate) fn discard(path: &Path) -> bool {
     #[cfg(desktop)]
     return trash::delete(path).is_ok();
     #[cfg(mobile)]
-    return std::fs::remove_file(path).is_ok();
+    {
+        let gone = std::fs::remove_file(path).is_ok();
+        #[cfg(target_os = "android")]
+        if gone {
+            device::index_file(path);
+        }
+        gone
+    }
 }
 
 pub fn start(runtime: Runtime, app: AppHandle) {
@@ -543,7 +560,7 @@ pub fn start(runtime: Runtime, app: AppHandle) {
         );
     }
     #[cfg(target_os = "android")]
-    device::keep_downloading(app.clone());
+    device::start(&runtime, app.clone());
     if let Some(acquisition) = app.try_state::<AcquisitionState>() {
         for job in acquisition.list_jobs().unwrap_or_default() {
             if job.status == "done" && runtime.get("library", &job.id).ok().flatten().is_none() {

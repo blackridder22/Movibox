@@ -64,6 +64,7 @@ pub async fn moviebox_request(
                 | "diagnostics"
                 | "storage"
                 | "storage.space"
+                | "storage.allow"
                 | "notification.status"
                 | "notification.test"
                 | "notification.settings"
@@ -654,6 +655,18 @@ async fn dispatch(
         // Android's Back button at the first screen: MoviBox steps aside and keeps working.
         #[cfg(target_os = "android")]
         "leave" => super::device::leave().map(|_| Value::Null),
+        #[cfg(target_os = "android")]
+        "storage.place" => {
+            let place = runtime.video_place()?;
+            Ok(json!({
+                "shared": place.shared,
+                "offered": place.offered,
+                "folder": place.folder,
+                "own": place.own,
+            }))
+        }
+        #[cfg(target_os = "android")]
+        "storage.allow" => super::device::open_storage_settings().map(|_| Value::Null),
         _ => Err("Unknown backend operation".into()),
     }
 }
