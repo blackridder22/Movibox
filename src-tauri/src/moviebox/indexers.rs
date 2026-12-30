@@ -48,7 +48,7 @@ async fn xml_get(
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(timeout))
-        .user_agent("MoviBox/0.9.21")
+        .user_agent(concat!("MoviBox/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| "Could not initialize indexer client")?;
     let bytes = requests

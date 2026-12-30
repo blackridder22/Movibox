@@ -116,7 +116,7 @@ impl Runtime {
         let runtime = Self {
             db: acquisition.db.clone(),
             client: reqwest::Client::builder()
-                .user_agent("MoviBox/0.9.21")
+                .user_agent(concat!("MoviBox/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(std::time::Duration::from_secs(10))
                 .timeout(std::time::Duration::from_secs(60))
                 .redirect(reqwest::redirect::Policy::limited(5))
