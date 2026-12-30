@@ -86,11 +86,11 @@ async fn dispatch(
         }
         "updates.check" => {
             use tauri::Manager;
-            app.state::<std::sync::Arc<super::updates::Updates>>().check(app).await
+            app.state::<std::sync::Arc<super::updates::Updates>>().check(app, None).await
         }
         "updates.install" => {
             use tauri::Manager;
-            app.state::<std::sync::Arc<super::updates::Updates>>().install(app, runtime, strv(&input,"version")).await
+            app.state::<std::sync::Arc<super::updates::Updates>>().install(app, runtime, strv(&input,"version"), false).await
         }
         "backup.create" => {
             let recovery = app.path().app_data_dir().map_err(|_| "Recovery folder unavailable")?.join("recovery");

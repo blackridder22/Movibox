@@ -130,7 +130,7 @@ export function Settings({ section, onFeedback }: { section?: string; onFeedback
               <>
                 <Intro
                   title="Updates"
-                  description={`MoviBox ${__APP_VERSION__} · Check automatically and review before installing.`}
+                  description={`MoviBox ${__APP_VERSION__} · Checks for a new version and installs it by itself.`}
                 />
                 <UpdateSettings />
               </>

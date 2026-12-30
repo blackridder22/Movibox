@@ -26,6 +26,7 @@ import { Confirm, Notices } from "./ui";
 import type { Page, Rule } from "./types";
 import { createCursorController } from "./cursors";
 import { WindowChrome } from "./window-chrome";
+import { UpdateWatch } from "./update-watch";
 import { IconStyleProvider } from "./icons";
 import { invoke } from "@tauri-apps/api/core";
 export function MovieBox() {
@@ -255,6 +256,7 @@ function MovieBoxContent() {
       <Presence>
         {searchOpen && <SearchPalette key="search" onClose={() => setSearchOpen(false)} />}
       </Presence>
+      <UpdateWatch />
       <Notices />
     </>
   );

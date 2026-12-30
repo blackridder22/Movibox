@@ -1070,6 +1070,15 @@ pub(super) fn start(runtime: Runtime, app: AppHandle) {
         loop {
             timer.tick().await;
             let time = now();
+            // The restart that ends an update would cut a new check short. Checks that fall
+            // due meanwhile are late, not missed.
+            if app
+                .try_state::<std::sync::Arc<super::updates::Updates>>()
+                .is_some_and(|updates| updates.installing())
+            {
+                previous_tick = time;
+                continue;
+            }
             let catch_up = runtime.prefs().map(|p| flag(&p, "catchUp")).unwrap_or(true);
             if let Ok(rules) = runtime.list("rule") {
                 for mut rule in rules {
