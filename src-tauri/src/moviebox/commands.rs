@@ -100,12 +100,12 @@ async fn dispatch(
         #[cfg(desktop)]
         "updates.check" => {
             use tauri::Manager;
-            app.state::<std::sync::Arc<super::updates::Updates>>().check(app).await
+            app.state::<std::sync::Arc<super::updates::Updates>>().check(app, None).await
         }
         #[cfg(desktop)]
         "updates.install" => {
             use tauri::Manager;
-            app.state::<std::sync::Arc<super::updates::Updates>>().install(app, runtime, strv(&input,"version")).await
+            app.state::<std::sync::Arc<super::updates::Updates>>().install(app, runtime, strv(&input,"version"), false).await
         }
         // A phone installs a new version as a package, outside the app.
         #[cfg(mobile)]

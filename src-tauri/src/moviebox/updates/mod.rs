@@ -1,0 +1,191 @@
+//! Only the release build chooses the update server and trusted public key.
+//!
+//! This file holds what every system shares: where the feed is, what MoviBox does with a newer
+//! version it has found, and how it remembers an install it started. `desktop.rs` fetches and
+//! installs the update on a computer.
+mod desktop;
+
+pub(crate) use desktop::{start, Updates};
+
+use serde_json::{json, Value};
+use std::path::Path;
+
+const CURRENT: &str = env!("CARGO_PKG_VERSION");
+
+/// A debug build may read its feed from the computer it was built on, which is how an update is
+/// rehearsed before a release exists. `10.0.2.2` is that computer as an Android emulator sees it.
+/// A release build accepts nothing but HTTPS.
+fn rehearsal(url: &url::Url) -> bool {
+    cfg!(debug_assertions)
+        && url.scheme() == "http"
+        && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "10.0.2.2"))
+}
+
+fn configuration(endpoint: &str, key: &str) -> Result<url::Url, String> {
+    let url = url::Url::parse(endpoint).map_err(|_| "This build has no update feed configured")?;
+    if !(url.scheme() == "https" || rehearsal(&url))
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || key.trim().is_empty()
+    {
+        return Err("Updates require an HTTPS feed and a trusted signing public key".into());
+    }
+    Ok(url)
+}
+
+fn release_config() -> Result<(url::Url, &'static str), String> {
+    let key = option_env!("MOVIBOX_UPDATE_PUBLIC_KEY").unwrap_or("");
+    Ok((
+        configuration(option_env!("MOVIBOX_UPDATE_ENDPOINT").unwrap_or(""), key)?,
+        key,
+    ))
+}
+
+/// What MoviBox does with a newer version it has found.
+#[derive(Debug, PartialEq)]
+enum Step {
+    /// Install it now, without asking.
+    Install,
+    /// Say that it installs the next time MoviBox starts.
+    Announce,
+    /// Wait until the user says so.
+    Offer,
+}
+
+impl Step {
+    /// The name the interface knows the step by.
+    fn name(&self) -> &'static str {
+        match self {
+            Step::Install => "install",
+            Step::Announce => "announce",
+            Step::Offer => "offer",
+        }
+    }
+}
+
+/// MoviBox installs by itself only while it starts, when a restart interrupts nobody. A version
+/// it already tried and did not arrive at is left to the user, so a failing install cannot
+/// restart MoviBox over and over.
+fn step(automatic: bool, starting: bool, gave_up: Option<&str>, version: &str) -> Step {
+    if !automatic || gave_up == Some(version) {
+        Step::Offer
+    } else if starting {
+        Step::Install
+    } else {
+        Step::Announce
+    }
+}
+
+/// How the last install that MoviBox started has ended, as seen when MoviBox starts.
+#[derive(Debug, PartialEq)]
+enum Outcome {
+    Installed(String),
+    GaveUp(String),
+    Nothing,
+}
+
+fn outcome(attempted: Option<&str>, current: &str) -> Outcome {
+    let Some(attempted) = attempted else {
+        return Outcome::Nothing;
+    };
+    match (
+        semver::Version::parse(attempted),
+        semver::Version::parse(current),
+    ) {
+        (Ok(tried), Ok(running)) if tried == running => Outcome::Installed(attempted.into()),
+        (Ok(tried), Ok(running)) if tried > running => Outcome::GaveUp(attempted.into()),
+        _ => Outcome::Nothing,
+    }
+}
+
+const ATTEMPT: &str = "update-attempt.json";
+
+/// The version MoviBox was about to install when it last wrote this note.
+fn attempted(folder: &Path) -> Option<String> {
+    let note: Value = serde_json::from_slice(&std::fs::read(folder.join(ATTEMPT)).ok()?).ok()?;
+    note["version"].as_str().map(str::to_owned)
+}
+
+fn note_attempt(folder: &Path, version: &str) -> Result<(), String> {
+    std::fs::create_dir_all(folder)
+        .and_then(|_| {
+            std::fs::write(
+                folder.join(ATTEMPT),
+                json!({"version": version, "from": CURRENT}).to_string(),
+            )
+        })
+        .map_err(|_| "Could not prepare the update. Nothing was installed.".into())
+}
+
+fn forget_attempt(folder: &Path) {
+    let _ = std::fs::remove_file(folder.join(ATTEMPT));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_feed_cannot_downgrade_transport_or_omit_trust() {
+        assert!(configuration("http://updates.example/latest.json", "public").is_err());
+        assert!(
+            configuration("https://user:secret@updates.example/latest.json", "public").is_err()
+        );
+        assert!(configuration("https://updates.example/latest.json", "").is_err());
+        assert!(configuration("https://updates.example/latest.json", "public").is_ok());
+    }
+
+    #[test]
+    fn only_a_debug_build_reads_a_feed_from_its_own_computer() {
+        let local = configuration("http://127.0.0.1:8000/latest.json", "public");
+        assert_eq!(local.is_ok(), cfg!(debug_assertions));
+        let emulator = configuration("http://10.0.2.2:8000/android.json", "public");
+        assert_eq!(emulator.is_ok(), cfg!(debug_assertions));
+        // Plain HTTP to anywhere else stays refused in every build.
+        assert!(configuration("http://192.168.1.20:8000/latest.json", "public").is_err());
+    }
+
+    #[test]
+    fn installs_by_itself_only_while_starting_and_only_when_allowed() {
+        assert_eq!(step(true, true, None, "1.0.1"), Step::Install);
+        assert_eq!(step(true, false, None, "1.0.1"), Step::Announce);
+        assert_eq!(step(false, true, None, "1.0.1"), Step::Offer);
+        assert_eq!(step(false, false, None, "1.0.1"), Step::Offer);
+    }
+
+    #[test]
+    fn a_version_that_did_not_install_is_not_tried_again_but_the_next_one_is() {
+        assert_eq!(step(true, true, Some("1.0.1"), "1.0.1"), Step::Offer);
+        assert_eq!(step(true, false, Some("1.0.1"), "1.0.1"), Step::Offer);
+        assert_eq!(step(true, true, Some("1.0.1"), "1.0.2"), Step::Install);
+    }
+
+    #[test]
+    fn the_start_after_an_install_tells_arrived_from_gave_up() {
+        assert_eq!(outcome(None, "1.0.0"), Outcome::Nothing);
+        assert_eq!(
+            outcome(Some("1.0.1"), "1.0.1"),
+            Outcome::Installed("1.0.1".into())
+        );
+        assert_eq!(
+            outcome(Some("1.0.1"), "1.0.0"),
+            Outcome::GaveUp("1.0.1".into())
+        );
+        // A newer version was installed by hand in the meantime.
+        assert_eq!(outcome(Some("1.0.1"), "1.1.0"), Outcome::Nothing);
+        assert_eq!(outcome(Some("not a version"), "1.0.0"), Outcome::Nothing);
+    }
+
+    #[test]
+    fn the_attempt_note_is_kept_until_forgotten() {
+        let folder = std::env::temp_dir().join(format!("movibox-update-{}", uuid::Uuid::new_v4()));
+        assert_eq!(attempted(&folder), None);
+        note_attempt(&folder, "1.0.1").unwrap();
+        assert_eq!(attempted(&folder).as_deref(), Some("1.0.1"));
+        forget_attempt(&folder);
+        assert_eq!(attempted(&folder), None);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+}

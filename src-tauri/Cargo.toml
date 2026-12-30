@@ -55,6 +55,7 @@ flate2 = "1"
 regex = "1"
 roxmltree = "0.21"
 sha2 = "0.10"
+semver = "1"
 tempfile = "3"
 
 # What only a desktop system offers: launch at login, one running copy, a

@@ -57,6 +57,7 @@ const PREFS: &[&str] = &[
     "subtitleHearingImpaired",
     "catalogLanguage",
     "autoCheckUpdates",
+    "autoInstallUpdates",
 ];
 const MEDIA: &[&str] = &[
     "id",
@@ -309,6 +310,7 @@ fn validate(data: &Data) -> Result<(), String> {
         "subtitleExactOnly",
         "subtitlesEnabled",
         "autoCheckUpdates",
+        "autoInstallUpdates",
     ];
     let strings: Vec<_> = PREFS
         .iter()
@@ -548,20 +550,6 @@ pub(super) fn latest_recovery(folder: &Path) -> Option<Value> {
 }
 
 impl Runtime {
-    #[cfg(desktop)]
-    pub(super) fn ensure_update_idle(&self) -> Result<(), String> {
-        let running = self
-            .running_rules
-            .lock()
-            .map_err(|_| "Scheduler unavailable")?;
-        let db = self.db.lock().map_err(|_| "Database unavailable")?;
-        ensure_idle(&db)?;
-        let rules: i64 = db.query_row("SELECT COUNT(*) FROM moviebox_documents WHERE kind='rule' AND COALESCE(json_extract(payload,'$.status'),'active') NOT IN ('paused','complete')", [], |r| r.get(0)).map_err(|_| "Could not check monitoring rules")?;
-        if rules > 0 || !running.is_empty() {
-            return Err("Pause monitoring rules before installing an update".into());
-        }
-        Ok(())
-    }
     pub(super) fn export_backup(&self, path: &Path) -> Result<Value, String> {
         if !path.is_absolute() {
             return Err("Choose a backup destination".into());

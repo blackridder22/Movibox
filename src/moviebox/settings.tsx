@@ -96,7 +96,7 @@ export function Settings({ section, onFeedback }: { section?: string; onFeedback
           <Intro
             title="Updates"
             description={worded(
-              `MoviBox ${__APP_VERSION__} · Check automatically and review before installing.`,
+              `MoviBox ${__APP_VERSION__} · Checks for a new version and installs it by itself.`,
               `MoviBox ${__APP_VERSION__} is installed on this phone.`,
             )}
           />

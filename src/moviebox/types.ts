@@ -193,6 +193,7 @@ export type WatchState = {
 };
 export type Preferences = {
   autoCheckUpdates?: boolean;
+  autoInstallUpdates?: boolean;
   customCursor?: boolean;
   catalogProvider?: "addons" | "tmdb";
   catalogLanguage?: string;

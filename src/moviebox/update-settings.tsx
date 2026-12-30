@@ -1,52 +1,18 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Download, RefreshCw } from "./icons";
 import { backend, native } from "./backend";
 import { handheld, worded } from "./device";
 import { preference, useSlice } from "./store";
 import { Presence } from "./motion";
 import { Banner, Button, Modal, SettingRow, Toggle } from "./ui";
+import { useUpdateStatus } from "./update-live";
+import { updateOff, updateProgress, updateWorking, type UpdateStatus } from "./update-status";
 
-type UpdateStatus = {
-  state: string;
-  message: string;
-  version?: string;
-  notes?: string;
-  received?: number;
-  total?: number;
-};
 export function UpdateSettings() {
   const preferences = useSlice("preferences");
-  const [status, setStatus] = useState<UpdateStatus>({
-    state: native ? "loading" : "preview",
-    message: native ? "Reading update status…" : "Update checks are available in the desktop app.",
-  });
+  const { status, setStatus, error, setError } = useUpdateStatus();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (!native) return;
-    let canceled = false;
-    let cleanup: (() => void) | undefined;
-    void (async () => {
-      const { listen } = await import("@tauri-apps/api/event");
-      const unlisten = await listen<UpdateStatus>("movibox://update", ({ payload }) => {
-        if (!canceled) setStatus(payload);
-      });
-      if (canceled) {
-        unlisten();
-        return;
-      }
-      cleanup = unlisten;
-      const current = await backend<UpdateStatus>("updates.status");
-      if (!canceled) setStatus(current);
-    })().catch(() => {
-      if (!canceled) setError("Could not read update status.");
-    });
-    return () => {
-      canceled = true;
-      cleanup?.();
-    };
-  }, []);
   const check = async () => {
     setError("");
     setBusy(true);
@@ -58,7 +24,10 @@ export function UpdateSettings() {
       setBusy(false);
     }
   };
-  const working = busy || ["checking", "downloading", "installing"].includes(status.state);
+  const working = busy || updateWorking(status);
+  const off = !native || updateOff(status);
+  const checksItself = preferences.autoCheckUpdates !== false;
+  const progress = updateProgress(status);
   return (
     <>
       {!handheld && (
@@ -68,12 +37,7 @@ export function UpdateSettings() {
             description="Signed updates are checked before installation."
           >
             <Button
-              disabled={
-                !native ||
-                working ||
-                ["unconfigured", "unsupported"].includes(status.state) ||
-                status.state === "loading"
-              }
+              disabled={off || working || status.state === "loading"}
               onClick={() => void check()}
             >
               <RefreshCw size={15} />
@@ -82,13 +46,24 @@ export function UpdateSettings() {
           </SettingRow>
           <SettingRow
             title="Check automatically"
-            description="Check at launch and once a day. Installation always asks you first."
+            description="Check when MoviBox starts and once a day."
           >
             <Toggle
               label="Check automatically for updates"
-              checked={preferences.autoCheckUpdates !== false}
-              disabled={!native || ["unconfigured", "unsupported"].includes(status.state)}
+              checked={checksItself}
+              disabled={off}
               onChange={(enabled) => preference("autoCheckUpdates", enabled)}
+            />
+          </SettingRow>
+          <SettingRow
+            title="Install automatically"
+            description="A new version found when MoviBox starts is installed right then, which restarts MoviBox once. Downloads and monitors carry on afterwards. Turn this off to be asked first."
+          >
+            <Toggle
+              label="Install updates automatically"
+              checked={checksItself && preferences.autoInstallUpdates !== false}
+              disabled={off || !checksItself}
+              onChange={(enabled) => preference("autoInstallUpdates", enabled)}
             />
           </SettingRow>
         </>
@@ -101,9 +76,7 @@ export function UpdateSettings() {
         }
       >
         <span role="status">{status.message}</span>
-        {status.total && status.received != null ? (
-          <p>{Math.min(100, Math.round((status.received / status.total) * 100))}% downloaded</p>
-        ) : null}
+        {progress != null ? <p>{progress}% downloaded</p> : null}
       </Banner>
       {status.state === "available" && (
         <Button variant="primary" onClick={() => setConfirm(true)}>
@@ -121,7 +94,7 @@ export function UpdateSettings() {
           <Modal
             size="form"
             title={`Install MoviBox ${status.version}?`}
-            description="Pause downloads and monitoring rules first. MoviBox will save a recovery backup, verify the update signature, install, and restart."
+            description="MoviBox saves a recovery backup, checks the update's signature, installs it and restarts. Downloads and monitors carry on after the restart."
             onClose={() => {
               if (!working) setConfirm(false);
             }}
