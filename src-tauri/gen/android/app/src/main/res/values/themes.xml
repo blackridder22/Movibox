@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.movibox" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <!-- The page's own background, so opening the app does not flash white. -->
+        <item name="android:windowBackground">@color/canvas</item>
+    </style>
+</resources>
