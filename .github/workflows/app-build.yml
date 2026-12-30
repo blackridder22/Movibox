@@ -58,6 +58,7 @@ jobs:
         with:
           workspaces: |
             harbor-core
+            deadeye
             src-tauri
 
       - name: Setup pnpm

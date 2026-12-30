@@ -8,6 +8,7 @@ on:
       - flatpak/**
       - src-tauri/**
       - harbor-core/**
+      - deadeye/**
       - src/**
       - public/**
       - index.html

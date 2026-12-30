@@ -5,6 +5,7 @@ build/
 src-tauri/target/
 src-tauri/binaries/
 harbor-core/target/
+deadeye/target/
 .git/
 .github/
 .vscode/

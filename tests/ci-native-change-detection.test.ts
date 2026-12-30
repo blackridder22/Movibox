@@ -19,7 +19,7 @@ function nativeChangePathspecs(): string[] {
   );
 }
 
-test("native CI watches every file in both Rust projects", () => {
+test("native CI watches every file in every Rust project", () => {
   const pathspecs = nativeChangePathspecs();
 
   assert.ok(
@@ -27,6 +27,10 @@ test("native CI watches every file in both Rust projects", () => {
     "src-tauri must be watched as a directory so Tauri config and capability changes run native checks",
   );
   assert.ok(pathspecs.includes("harbor-core"), "harbor-core must be watched as a directory");
+  assert.ok(
+    pathspecs.includes("deadeye"),
+    "deadeye must be watched as a directory: the application builds the search engine from it",
+  );
 });
 
 test("pull request checks diff from the synthetic merge base parent", () => {
