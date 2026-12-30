@@ -267,6 +267,8 @@ async fn native_torznab_search_builds_one_pack_plan_over_http() {
                 quality: "1080p or better".into(),
                 language: "French".into(),
                 method: "Season pack".into(),
+                automatic: false,
+                avoid: vec![],
             },
             &acquisition,
         )

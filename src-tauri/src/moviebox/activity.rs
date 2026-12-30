@@ -1,7 +1,52 @@
 use super::{now, strv, Runtime};
+use crate::acquisition::AcquisitionJob;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 const RECENT_LIMIT: usize = 20;
+
+fn watched_episodes(state: &Value) -> HashSet<(i64, i64)> {
+    state["episodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| Some((item["season"].as_i64()?, item["episode"].as_i64()?)))
+        .collect()
+}
+
+/// The downloads a watched mark makes pointless: for the same title, not started yet, and
+/// covering nothing but what was marked just now. A download that already started is left to
+/// finish, and so is one the user queued for something they had watched before.
+pub(super) fn queued_now_watched(
+    before: &Value,
+    after: &Value,
+    jobs: &[AcquisitionJob],
+) -> Vec<String> {
+    let movie = after["movieWatchedAt"].is_i64() && !before["movieWatchedAt"].is_i64();
+    let earlier = watched_episodes(before);
+    let marked: HashSet<(i64, i64)> = watched_episodes(after)
+        .difference(&earlier)
+        .copied()
+        .collect();
+    if !movie && marked.is_empty() {
+        return Vec::new();
+    }
+    jobs.iter()
+        .filter(|job| job.media_id == strv(after, "mediaId"))
+        .filter(|job| matches!(job.status.as_str(), "queued" | "scheduled"))
+        .filter(|job| {
+            let episodes = super::bridge::job_episodes(job);
+            if episodes.is_empty() {
+                return movie;
+            }
+            let season = i64::from(job.season.unwrap_or(1));
+            episodes
+                .iter()
+                .all(|episode| marked.contains(&(season, i64::from(*episode))))
+        })
+        .map(|job| job.id.clone())
+        .collect()
+}
 
 fn compact(value: &str, limit: usize) -> String {
     value
@@ -80,7 +125,8 @@ impl Runtime {
                 [],
             )
             .map_err(|error| error.to_string())?;
-        Ok(())
+        // What each source listed for a title says what was searched for just as well.
+        self.forget_answers(true)
     }
 
     pub(super) fn set_watched(&self, input: &Value) -> Result<Value, String> {
@@ -215,7 +261,7 @@ impl Runtime {
             "episodes": file["episodes"],
             "watched": true,
         });
-        self.set_watched(&input).map(|_| ())
+        self.set_watched_and_sync(&input).map(|_| ())
     }
 }
 
@@ -261,5 +307,81 @@ mod tests {
             .unwrap();
         assert!(!runtime.is_watched("series", Some(2), Some(1)).unwrap());
         assert!(runtime.is_watched("series", Some(2), Some(2)).unwrap());
+    }
+
+    fn job(
+        id: &str,
+        media: &str,
+        status: &str,
+        season: Option<i32>,
+        episodes: &[i32],
+    ) -> AcquisitionJob {
+        serde_json::from_value(json!({
+            "id": id, "mediaId": media, "mediaType": if episodes.is_empty() { "movie" } else { "series" },
+            "title": id, "season": season, "episode": episodes.first(),
+            "sourceContext": if episodes.len() > 1 { json!({"episodes": episodes}) } else { json!({}) },
+            "url": "", "path": "/tmp/video.mkv", "status": status, "receivedBytes": 0,
+            "attempt": 0, "createdAt": 0, "updatedAt": 0
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn marking_watched_only_cancels_downloads_that_have_not_started() {
+        let runtime = test_runtime(Path::new(":memory:"));
+        let jobs = [
+            job("waiting", "film", "queued", None, &[]),
+            job("window", "film", "scheduled", None, &[]),
+            job("running", "film", "downloading", None, &[]),
+            job("paused", "film", "paused", None, &[]),
+            job("preparing", "film", "preparing", None, &[]),
+            job("finished", "film", "done", None, &[]),
+            job("other", "another-film", "queued", None, &[]),
+        ];
+        let before = Value::Null;
+        let after = runtime
+            .set_watched(&json!({"mediaId":"film","watched":true}))
+            .unwrap();
+        assert_eq!(
+            queued_now_watched(&before, &after, &jobs),
+            ["waiting", "window"]
+        );
+        // Marking it again, or unmarking it, is not a new watched mark.
+        assert!(queued_now_watched(&after, &after, &jobs).is_empty());
+        let cleared = runtime
+            .set_watched(&json!({"mediaId":"film","watched":false}))
+            .unwrap();
+        assert!(queued_now_watched(&after, &cleared, &jobs).is_empty());
+    }
+
+    #[test]
+    fn a_watched_episode_cancels_its_own_download_and_spares_the_rest() {
+        let runtime = test_runtime(Path::new(":memory:"));
+        runtime
+            .put(
+                "media",
+                "show",
+                &json!({"id":"show","kind":"series","episodes":[]}),
+            )
+            .unwrap();
+        let jobs = [
+            job("s2e1", "show", "queued", Some(2), &[1]),
+            job("s2e2", "show", "queued", Some(2), &[2]),
+            job("s2e3", "show", "queued", Some(2), &[3]),
+            job("s1e2", "show", "queued", Some(1), &[2]),
+            job("pack-2-3", "show", "queued", Some(2), &[2, 3]),
+            job("pack-2-4", "show", "queued", Some(2), &[2, 4]),
+        ];
+        // Episode 1 was watched earlier; its download was queued on purpose afterwards.
+        let before = runtime
+            .set_watched(&json!({"mediaId":"show","season":2,"episodes":[1],"watched":true}))
+            .unwrap();
+        let after = runtime
+            .set_watched(&json!({"mediaId":"show","season":2,"episodes":[2,3],"watched":true}))
+            .unwrap();
+        assert_eq!(
+            queued_now_watched(&before, &after, &jobs),
+            ["s2e2", "s2e3", "pack-2-3"]
+        );
     }
 }

@@ -45,6 +45,7 @@ impl Runtime {
             }
             intent["ruleId"] = rule["id"].clone();
             intent["ruleRevision"] = rule["revision"].clone();
+            intent["ruleTarget"] = rule["target"].clone();
         }
         self.set_plan_subtitles(id, rule)?;
         self.put("bundle-wait", id, &intent)?;
@@ -121,14 +122,24 @@ impl Runtime {
             return Ok(true);
         }
         if let Some(rule_id) = intent["ruleId"].as_str() {
+            // Only a change to what the monitor asks for stops a download it already approved;
+            // an intent from before that was tracked falls back to any edit at all.
+            let changed = |rule: &Value| {
+                if intent["ruleTarget"].is_null() {
+                    rule["revision"] != intent["ruleRevision"]
+                } else {
+                    rule["target"] != intent["ruleTarget"]
+                }
+            };
             if self
                 .get("rule", rule_id)?
                 .as_ref()
-                .is_none_or(|r| r["status"] == "paused" || r["revision"] != intent["ruleRevision"])
+                .is_none_or(|r| r["status"] == "paused" || changed(r))
             {
                 latest["state"] = json!("paused");
-                latest["message"] =
-                    json!("Monitoring rule changed. Resume to continue this request manually.");
+                latest["message"] = json!(
+                    "The monitor was paused or changed. Resume this download to continue it."
+                );
                 self.put("bundle-wait", id, &latest)?;
                 return Ok(true);
             }
@@ -317,5 +328,32 @@ mod tests {
             "queued"
         );
         assert!(runtime.control_wait("review", "cancel").is_err());
+    }
+    #[test]
+    fn only_a_change_to_what_a_monitor_asks_for_pauses_its_waiting_download() {
+        let runtime = test_runtime(std::path::Path::new(":memory:"));
+        let intent = json!({"id":"review","state":"waiting","revision":1,"ruleId":"rule","ruleRevision":1,"ruleTarget":1});
+        runtime.put("bundle-wait", "review", &intent).unwrap();
+        // Renamed or rescheduled: the revision moved on, what it asks for did not.
+        runtime
+            .put(
+                "rule",
+                "rule",
+                &json!({"revision":4,"target":1,"status":"active"}),
+            )
+            .unwrap();
+        assert!(!runtime.reconcile_wait(&intent).unwrap());
+        runtime
+            .put(
+                "rule",
+                "rule",
+                &json!({"revision":5,"target":2,"status":"active"}),
+            )
+            .unwrap();
+        assert!(runtime.reconcile_wait(&intent).unwrap());
+        assert_eq!(
+            runtime.get("bundle-wait", "review").unwrap().unwrap()["state"],
+            "paused"
+        );
     }
 }

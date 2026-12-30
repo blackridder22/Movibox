@@ -99,7 +99,7 @@ impl Updates {
             }
             let status = if let Some(update) = &update {
                 json!({"state":"available","version":update.version,"currentVersion":env!("CARGO_PKG_VERSION"),"notes":update.body,"checkedAt":now(),"message":"An update is available. Installation requires your confirmation."})
-            } else { json!({"state":"current","currentVersion":env!("CARGO_PKG_VERSION"),"checkedAt":now(),"message":"Movie Box is up to date."}) };
+            } else { json!({"state":"current","currentVersion":env!("CARGO_PKG_VERSION"),"checkedAt":now(),"message":"MoviBox is up to date."}) };
             *self.pending.lock().map_err(|_| "Updater unavailable")? = update;
             Ok::<_, String>(status)
         }.await;
@@ -146,7 +146,7 @@ impl Updates {
             let recovery = app.path().app_data_dir().map_err(|_| "Recovery folder unavailable")?.join("recovery");
             std::fs::create_dir_all(&recovery).map_err(|_| "Could not create pre-update recovery folder")?;
             runtime.export_backup(&recovery.join(format!("before-update-{}.movibox-backup",uuid::Uuid::new_v4())))?;
-            self.publish(app, json!({"state":"installing","version":version,"message":"Installing verified update; Movie Box will restart…"}));
+            self.publish(app, json!({"state":"installing","version":version,"message":"Installing verified update; MoviBox will restart…"}));
             update.install(bytes).map_err(|_| "Could not install the update. Your recovery backup is retained.")?;
             app.restart();
             #[allow(unreachable_code)]

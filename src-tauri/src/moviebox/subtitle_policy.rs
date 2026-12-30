@@ -23,12 +23,13 @@ pub(super) fn languages(value: &Value) -> Result<Vec<String>, String> {
     Ok(result)
 }
 
-pub(super) fn sidecar_exists(path: &str, lang: &str) -> bool {
-    ["srt", "vtt", "ass"].iter().any(|ext| {
-        Path::new(path)
-            .with_extension(format!("{lang}.{ext}"))
-            .is_file()
-    })
+/// What the stored setting means; anything unreadable falls back to avoiding them.
+fn hearing_impaired(preferences: &Value) -> &'static str {
+    match strv(preferences, "subtitleHearingImpaired") {
+        "allow" => "allow",
+        "prefer" => "prefer",
+        _ => "avoid",
+    }
 }
 
 fn rule_matches_video(rule: &Value, job: &AcquisitionJob) -> bool {
@@ -103,16 +104,18 @@ impl Runtime {
         let (enabled, selected) = match mode {
             "off" => (false, vec![]),
             "custom" => (true, languages(&rule.unwrap()["subtitleLanguages"])?),
+            // A stored language MoviBox cannot read must never stop a download from being added.
             "global" | "" => (
                 flag(&prefs, "subtitlesEnabled"),
                 languages(&json!([prefs["subtitleLanguage"]
                     .as_str()
-                    .unwrap_or("English")]))?,
+                    .unwrap_or("English")]))
+                .unwrap_or_else(|_| vec!["en".into()]),
             ),
             _ => return Err("Unknown subtitle policy".into()),
         };
         Ok(
-            json!({"enabled":enabled,"languages":selected,"exactOnly":flag(&prefs,"subtitleExactOnly"),"addons":prefs["subtitleAddons"].as_bool().unwrap_or(true),"ruleId":rule.map(|r|&r["id"])}),
+            json!({"enabled":enabled,"languages":selected,"exactOnly":flag(&prefs,"subtitleExactOnly"),"addons":prefs["subtitleAddons"].as_bool().unwrap_or(true),"hearingImpaired":hearing_impaired(&prefs),"ruleId":rule.map(|r|&r["id"])}),
         )
     }
 
@@ -142,20 +145,23 @@ impl Runtime {
             .lock()
             .map_err(|_| "Subtitle queue unavailable")?;
         let id = format!("{}:{lang}", job.id);
-        if let Some(task) = self.get("subtitle-job", &id)? {
-            if !repair || matches!(strv(&task, "state"), "queued" | "running" | "retrying") {
-                return Ok(false);
-            }
-            if task["quotaUntil"].as_i64().unwrap_or(0) > now() {
+        let existing = self.get("subtitle-job", &id)?;
+        if let Some(task) = &existing {
+            // Without an explicit request, what became of a task stands: found, waiting or dismissed.
+            if !repair || matches!(strv(task, "state"), "queued" | "running") {
                 return Ok(false);
             }
             if task["state"] == "done"
-                && (sidecar_exists(&job.path, lang) || strv(&task, "message").contains("embedded"))
+                && (flag(task, "embedded")
+                    || strv(task, "message").contains("embedded")
+                    || super::subtitles::sidecar_saved(&job.path, lang))
             {
                 return Ok(false);
             }
         }
-        self.put("subtitle-job", &id, &json!({"id":id,"jobId":job.id,"language":lang,"state":"queued","message":"Waiting to find missing subtitles","nextCheckAt":now(),"attempts":0,"policy":policy,"videoPath":job.path,"library":library,"revision":uuid::Uuid::new_v4().to_string()}))?;
+        // Subtitles the user already replaced stay remembered across a new search.
+        let rejected = existing.map(|task| task["rejected"].clone());
+        self.put("subtitle-job", &id, &json!({"id":id,"jobId":job.id,"language":lang,"state":"queued","message":"Waiting to look for subtitles","nextCheckAt":now(),"attempts":0,"policy":policy,"videoPath":job.path,"library":library,"revision":uuid::Uuid::new_v4().to_string(),"createdAt":now(),"updatedAt":now(),"rejected":rejected}))?;
         self.subtitle_wake.notify_one();
         Ok(true)
     }
@@ -167,6 +173,8 @@ impl Runtime {
     ) -> Result<Value, String> {
         let id = strv(input, "id");
         let selected = languages(&input["languages"])?;
+        // Nothing to ask means nothing can be found: say what to connect instead of queueing.
+        self.require_subtitle_source()?;
         let mut policy = self.subtitle_policy(None)?;
         policy["enabled"] = json!(true);
         policy["languages"] = json!(selected);
@@ -185,9 +193,11 @@ impl Runtime {
             _ => return Err("Unknown subtitle target".into()),
         };
         let library = strv(input, "target") == "library";
-        if library {
-            let file = self.get("library", id)?.ok_or("Library entry not found")?;
-            jobs[0].path = strv(&file, "path").into();
+        // A file moved and located again in Library is searched where it is now.
+        for job in &mut jobs {
+            if let Some(file) = self.get("library", &job.id)? {
+                job.path = strv(&file, "path").into();
+            }
         }
         let mut queued = 0;
         let mut available = 0;
@@ -201,12 +211,12 @@ impl Runtime {
             }
         }
         if available == 0 {
-            return Err("No completed local videos are available for subtitle repair".into());
+            return Err("No finished video with its file in place was found".into());
         }
         self.log(
             "info",
             "subtitles",
-            &format!("{queued} subtitle tasks queued; video files stay unchanged"),
+            &format!("{queued} subtitle searches started"),
             Some(id),
         )?;
         Ok(json!({"queued":queued,"videos":available}))
@@ -243,15 +253,20 @@ impl Runtime {
         {
             wanted.insert(strv(task, "language").to_owned());
         }
+        // Read from the tasks alone: this runs for every snapshot, so it must not touch the disk
+        // once per video and language.
         let subtitles=wanted.into_iter().map(|lang| {
-            let mut ready=0; let mut waiting=0; let mut failed=0;
+            let mut ready=0; let mut waiting=0; let mut failed=0; let mut missing=0;
             for job in jobs {
-                let task=by_key.get(&(job.id.as_str(),lang.as_str()));
-                if available.contains(job.id.as_str()) && (sidecar_exists(&job.path,&lang) || task.is_some_and(|t|t["state"]=="done" && strv(t,"message").contains("embedded"))) { ready+=1; }
-                else if task.is_some_and(|t|matches!(strv(t,"state"),"queued"|"running"|"retrying")) { waiting+=1; }
-                else if task.is_some_and(|t|t["state"]=="needs_attention") { failed+=1; }
+                match by_key.get(&(job.id.as_str(),lang.as_str())).map(|task|strv(task,"state")) {
+                    Some("done") if available.contains(job.id.as_str()) => ready+=1,
+                    Some("queued"|"running"|"retrying"|"waiting") => waiting+=1,
+                    Some("needs_attention") => failed+=1,
+                    Some("not_found") => missing+=1,
+                    _ => {}
+                }
             }
-            json!({"language":lang,"ready":ready,"total":jobs.len(),"waiting":waiting,"failed":failed})
+            json!({"language":lang,"ready":ready,"total":jobs.len(),"waiting":waiting,"failed":failed,"missing":missing})
         }).collect::<Vec<_>>();
         json!({"videos":available.len(),"total":jobs.len(),"subtitles":subtitles})
     }
@@ -358,6 +373,16 @@ mod tests {
             .unwrap());
         assert_eq!(std::fs::read(&video).unwrap(), b"owned video bytes");
         assert!(languages(&json!(["../../escape"])).is_err());
+        // A stored language MoviBox cannot read falls back instead of blocking new downloads.
+        runtime.put("settings","preferences",&json!({"subtitlesEnabled":true,"subtitleLanguage":"Klingon","subtitleHearingImpaired":"prefer"})).unwrap();
+        let fallback = runtime.subtitle_policy(None).unwrap();
+        assert_eq!(fallback["languages"], json!(["en"]));
+        assert_eq!(fallback["hearingImpaired"], "prefer");
+        assert!(runtime
+            .subtitle_policy(Some(
+                &json!({"subtitleMode":"custom","subtitleLanguages":["Klingon"]})
+            ))
+            .is_err());
         job.id = "concurrent".into();
         let count = std::thread::scope(|scope| {
             let threads = (0..16)

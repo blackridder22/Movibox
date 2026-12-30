@@ -16,6 +16,18 @@ pub(super) enum Lane {
     Provider,
     TorBox,
 }
+impl Lane {
+    /// Milliseconds between two requests to one origin or account.
+    fn gap(self) -> i64 {
+        match self {
+            // TorBox documents 300 requests a minute per API token. This stays at half of that,
+            // because other apps signed in with the same token count against the same limit.
+            Lane::TorBox => 400,
+            // Services that publish no limit: at most 30 requests a minute each.
+            Lane::Search | Lane::Provider => 2000,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -177,6 +189,16 @@ mod tests {
         assert!(results.iter().all(Result::is_ok));
         assert_eq!(peak.load(Ordering::SeqCst), 1);
         assert!(started.elapsed() >= Duration::from_millis(1900));
+        // TorBox publishes its limit, so its requests are spaced more closely, one at a time.
+        let started = std::time::Instant::now();
+        let results = futures_util::future::join_all(
+            (0..3).map(|_| requests.json(client.get(&urls[1]), Lane::TorBox, 0)),
+        )
+        .await;
+        assert!(results.iter().all(Result::is_ok));
+        assert_eq!(peak.load(Ordering::SeqCst), 1);
+        let spaced = started.elapsed();
+        assert!(spaced >= Duration::from_millis(780) && spaced < Duration::from_millis(1900));
         for server in servers {
             server.abort();
         }
@@ -432,8 +454,8 @@ impl Coordinator {
             .acquire()
             .await
             .map_err(|_| RequestError::from("Request coordinator stopped"))?;
-        // At most 30 requests/minute per origin/account, regardless of episode count.
-        state.next = now() + 2000;
+        // Paced per origin/account, regardless of episode count.
+        state.next = now() + lane.gap();
         let redirect_template = request.try_clone();
         let response = match self.client.execute(request).await {
             Ok(response) => response,

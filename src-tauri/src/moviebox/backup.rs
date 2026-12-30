@@ -43,6 +43,7 @@ const PREFS: &[&str] = &[
     "notifyComplete",
     "notifyError",
     "notifyMatch",
+    "notifyStale",
     "notifyTitles",
     "notifySound",
     "quietHours",
@@ -53,6 +54,7 @@ const PREFS: &[&str] = &[
     "subtitleLanguage",
     "subtitleAddons",
     "subtitleExactOnly",
+    "subtitleHearingImpaired",
     "catalogLanguage",
     "autoCheckUpdates",
 ];
@@ -92,10 +94,19 @@ const RULE: &[&str] = &[
     "subtitleMode",
     "subtitleLanguages",
     "subtitleExisting",
+    "upgrade",
+    "trashReplaced",
     "createdAt",
 ];
 const LIBRARY: &[&str] = &[
-    "id", "mediaId", "quality", "size", "episodes", "season", "path",
+    "id",
+    "mediaId",
+    "quality",
+    "size",
+    "episodes",
+    "season",
+    "path",
+    "olderFiles",
 ];
 const RECENT_SEARCH: &[&str] = &["id", "query", "mediaId", "title", "kind", "searchedAt"];
 const WATCH_STATE: &[&str] = &["mediaId", "movieWatchedAt", "episodes", "updatedAt"];
@@ -222,7 +233,7 @@ fn read_archive(path: &Path) -> Result<Archive, String> {
         return Err("Backup exceeds the 32 MB limit".into());
     }
     let archive: Archive =
-        serde_json::from_slice(&bytes).map_err(|_| "This is not a valid Movie Box backup")?;
+        serde_json::from_slice(&bytes).map_err(|_| "This is not a valid MoviBox backup")?;
     let data = &archive.data;
     if data.format != "movibox-backup" || data.version != 1 {
         return Err("Unsupported backup format or version".into());
@@ -291,6 +302,7 @@ fn validate(data: &Data) -> Result<(), String> {
         "notifyComplete",
         "notifyError",
         "notifyMatch",
+        "notifyStale",
         "notifyTitles",
         "notifySound",
         "subtitleAddons",
@@ -388,7 +400,13 @@ fn validate(data: &Data) -> Result<(), String> {
                         "subtitleMode",
                         "scheduleMode",
                     ],
-                    &["skipExisting", "future", "subtitleExisting"],
+                    &[
+                        "skipExisting",
+                        "future",
+                        "subtitleExisting",
+                        "upgrade",
+                        "trashReplaced",
+                    ],
                     &["season", "createdAt"],
                 )?;
                 for key in ["episodes", "seasons"] {
@@ -408,6 +426,18 @@ fn validate(data: &Data) -> Result<(), String> {
                     return Err("A library record has no file path".into());
                 }
                 typed_fields(value, &["quality", "path"], &[], &["size", "season"])?;
+                array_field(value, "olderFiles", |file| {
+                    !strv(file, "id").is_empty()
+                        && !strv(file, "path").is_empty()
+                        && typed_fields(
+                            file,
+                            &["id", "mediaId", "quality", "path"],
+                            &[],
+                            &["size", "season"],
+                        )
+                        .is_ok()
+                        && array_field(file, "episodes", Value::is_u64).is_ok()
+                })?;
             }
         }
     }
@@ -763,6 +793,41 @@ mod tests {
         assert_eq!(restored["scheduleMode"], "manual");
         assert_eq!(restored["subtitleExisting"], true);
         assert!(restored["nextCheckAt"].is_null());
+    }
+    #[test]
+    fn backup_keeps_upgrade_rules_and_the_older_files_they_left_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = seeded(&dir.path().join("db"));
+        let mut rule = runtime.get("rule", "rule").unwrap().unwrap();
+        rule["quality"] = json!("4K or better");
+        rule["upgrade"] = json!(true);
+        rule["trashReplaced"] = json!(true);
+        runtime.put("rule", "rule", &rule).unwrap();
+        let mut file = runtime.get("library", "file").unwrap().unwrap();
+        file["olderFiles"] = json!([{"id":"old","mediaId":"film","quality":"1080p · English","path":"/missing/old.mkv","size":2.5,"season":1,"episodes":[]}]);
+        runtime.put("library", "file", &file).unwrap();
+        let path = dir.path().join("upgrade.movibox-backup");
+        runtime.export_backup(&path).unwrap();
+        let preview = runtime.preview_backup(&path).unwrap();
+        runtime
+            .restore_backup(
+                &path,
+                strv(&preview, "checksum"),
+                &dir.path().join("recovery"),
+            )
+            .unwrap();
+        let restored = runtime.get("rule", "rule").unwrap().unwrap();
+        assert_eq!(restored["upgrade"], true);
+        assert_eq!(restored["trashReplaced"], true);
+        assert_eq!(
+            runtime.get("library", "file").unwrap().unwrap()["olderFiles"],
+            file["olderFiles"]
+        );
+        let mut data = read_archive(&path).unwrap().data;
+        data.library[0]["olderFiles"] = json!([{"id":"old"}]);
+        let bad = dir.path().join("bad.movibox-backup");
+        write_archive(&bad, data).unwrap();
+        assert!(runtime.preview_backup(&bad).is_err());
     }
     #[test]
     fn recovery_is_atomic_paused_and_preserves_connections_and_video_files() {

@@ -1,23 +1,32 @@
-//! Native ownership for Movie Box. The webview renders snapshots; it never runs workers.
+//! Native ownership for MoviBox. The webview renders snapshots; it never runs workers.
 mod activity;
+mod addon_links;
 mod backup;
 mod bridge;
 mod catalog;
 pub(crate) mod commands;
+mod deadeye;
 mod indexers;
-mod player;
+mod media_server;
+mod notifications;
+mod provider_code;
 mod providers;
+mod release;
 mod requests;
+mod revisions;
 mod scheduler;
 mod searches;
 mod sources;
 mod subtitle_policy;
 mod subtitles;
 mod tmdb;
+mod trakt;
+mod trakt_lists;
 pub(crate) mod updates;
+mod upgrades;
 mod workflows;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -35,6 +44,7 @@ pub struct Runtime {
     client: reqwest::Client,
     running_rules: Arc<Mutex<HashSet<String>>>,
     credential: Arc<Mutex<Option<String>>>,
+    addon_links: Arc<addon_links::Links>,
     workflow_commit: Arc<Mutex<()>>,
     search_workers:
         Arc<Mutex<std::collections::HashMap<String, futures_util::future::AbortHandle>>>,
@@ -42,7 +52,11 @@ pub struct Runtime {
     preparation: Arc<tokio::sync::Mutex<()>>,
     subtitle_wake: Arc<tokio::sync::Notify>,
     subtitle_commit: Arc<Mutex<()>>,
+    subtitles: subtitles::Session,
     requests: requests::Coordinator,
+    trakt: trakt::Session,
+    media_server: media_server::Session,
+    notifications: notifications::Center,
     #[cfg(test)]
     provider_url: Option<String>,
 }
@@ -107,13 +121,18 @@ impl Runtime {
                 .map_err(|e| e.to_string())?,
             running_rules: Arc::default(),
             credential: Arc::default(),
+            addon_links: Arc::default(),
             workflow_commit: Arc::default(),
             search_workers: Arc::default(),
             interactive_search: Arc::default(),
             preparation: Arc::default(),
             subtitle_wake: Arc::default(),
             subtitle_commit: Arc::default(),
+            subtitles: subtitles::Session::default(),
             requests: requests::Coordinator::default(),
+            trakt: trakt::Session::default(),
+            media_server: media_server::Session::default(),
+            notifications: notifications::Center::system(app.config().identifier.clone()),
             #[cfg(test)]
             provider_url: None,
         };
@@ -134,6 +153,17 @@ impl Runtime {
                 "quality":"1080p or better","language":"Any language","timezone":"UTC","transferWindow":"Any time",
                 "setupComplete":false
             }))?;
+        }
+        // Links saved by an earlier version are still in settings; saving moves them out.
+        if let Some(stored) = runtime.get("settings", "preferences")? {
+            if stored["addons"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|addon| addon_links::place(addon) == Some("settings"))
+            {
+                runtime.put("settings", "preferences", &stored)?;
+            }
         }
         // Never silently migrate preview jobs or provider keys from browser storage.
         runtime.log(
@@ -167,6 +197,14 @@ impl Runtime {
             .transpose()
     }
     pub(crate) fn put(&self, kind: &str, id: &str, value: &Value) -> Result<(), String> {
+        // Whoever saves settings, an add-on link with a key in it never lands in the database.
+        let stripped;
+        let value = if kind == "settings" && id == "preferences" {
+            stripped = self.addon_links.strip(value, self.get(kind, id)?.as_ref());
+            &stripped
+        } else {
+            value
+        };
         self.db.lock().map_err(|_| "Database unavailable")?.execute(
             "INSERT INTO moviebox_documents(kind,id,payload) VALUES (?1,?2,?3) ON CONFLICT(kind,id) DO UPDATE SET payload=excluded.payload",
             params![kind,id,value.to_string()]).map_err(|e| e.to_string())?;
@@ -197,8 +235,11 @@ impl Runtime {
         .collect()
     }
     pub(crate) fn prefs(&self) -> Result<Value, String> {
-        self.get("settings", "preferences")?
-            .ok_or("Settings missing".into())
+        let mut prefs = self
+            .get("settings", "preferences")?
+            .ok_or("Settings missing")?;
+        self.addon_links.fill(&mut prefs);
+        Ok(prefs)
     }
     pub(crate) fn key(&self) -> Result<String, String> {
         let mut cached = self
@@ -243,6 +284,38 @@ impl Runtime {
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())
     }
+    /// What happened to each download, newest first. One pass over the log replaces a query
+    /// per download, which made every snapshot scan the whole table once per job and history row.
+    fn download_events(&self) -> Result<HashMap<String, Vec<String>>, String> {
+        let db = self.db.lock().map_err(|_| "Database unavailable")?;
+        let mut stmt = db
+            .prepare("SELECT subject,level,message FROM moviebox_logs WHERE subject IS NOT NULL ORDER BY id DESC")
+            .map_err(|e| e.to_string())?;
+        let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
+        let mut events: HashMap<String, Vec<String>> = HashMap::new();
+        while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+            let subject = row
+                .get_ref(0)
+                .and_then(|v| Ok(v.as_str()?))
+                .map_err(|e| e.to_string())?;
+            let recent = match events.get_mut(subject) {
+                Some(recent) => recent,
+                None => events.entry(subject.to_owned()).or_default(),
+            };
+            if recent.len() < 30 {
+                recent.push(format!(
+                    "{} · {}",
+                    row.get_ref(1)
+                        .and_then(|v| Ok(v.as_str()?))
+                        .map_err(|e| e.to_string())?,
+                    row.get_ref(2)
+                        .and_then(|v| Ok(v.as_str()?))
+                        .map_err(|e| e.to_string())?
+                ));
+            }
+        }
+        Ok(events)
+    }
     pub(crate) fn destination(
         &self,
         media: &Value,
@@ -284,6 +357,7 @@ impl Runtime {
     }
     fn snapshot(&self, acquisition: &AcquisitionState) -> Result<Value, String> {
         let mut preferences = self.prefs()?;
+        notifications::fill_defaults(&mut preferences);
         // Capability URLs may contain tokens. Only return the public origin to the renderer.
         if let Some(addons) = preferences["addons"].as_array_mut() {
             for addon in addons {
@@ -294,6 +368,15 @@ impl Runtime {
                         .flatten()
                         .filter_map(|r| r.as_str().or_else(|| r["name"].as_str()))
                         .collect::<Vec<_>>());
+                }
+                // Where the link is kept, in place of the two stored markers.
+                let place = addon_links::place(addon);
+                if let Some(fields) = addon.as_object_mut() {
+                    fields.remove("linkKept");
+                    fields.remove("linkMissing");
+                }
+                if let Some(place) = place {
+                    addon["link"] = json!(place);
                 }
                 if let Ok(url) = url::Url::parse(strv(addon, "url")) {
                     addon["url"] = json!(url.origin().ascii_serialization());
@@ -314,9 +397,10 @@ impl Runtime {
                 -j.created_at,
             )
         });
-        let subtitle_tasks = self.list("subtitle-job")?;
+        let subtitle_tasks = self.subtitle_tasks()?;
+        let events = self.download_events()?;
         let ui_jobs: Vec<Value> = jobs.iter().filter(|j| self.get("hidden-job",&j.id).ok().flatten().is_none()).map(|job| {
-            let events = self.logs(Some(&job.id)).unwrap_or_default().iter().take(30).map(|v| format!("{} · {}",strv(v,"level"),strv(v,"message"))).collect::<Vec<_>>();
+            let events = events.get(&job.id).cloned().unwrap_or_default();
             json!({"id":job.id,"mediaId":job.media_id,"label":job.title,"quality":job.stream_label.clone().unwrap_or_default(),
                 "size":((job.total_bytes.unwrap_or(job.received_bytes) as f64 / 1e9)*100.0).round()/100.0,
                 "progress":if job.status=="done" {100.0} else {job.total_bytes.filter(|n| *n>0).map(|n| (job.received_bytes as f64/n as f64*100.0).min(100.0)).unwrap_or(0.0)},
@@ -330,12 +414,11 @@ impl Runtime {
             .map(|entry| serde_json::to_value(entry).map_err(|error| error.to_string()))
             .collect::<Result<Vec<_>, _>>()?;
         for entry in &mut history {
-            entry["events"] = json!(self
-                .logs(entry["jobId"].as_str())?
-                .iter()
-                .take(30)
-                .map(|value| format!("{} · {}", strv(value, "level"), strv(value, "message")))
-                .collect::<Vec<_>>());
+            entry["events"] = json!(entry["jobId"]
+                .as_str()
+                .and_then(|id| events.get(id))
+                .cloned()
+                .unwrap_or_default());
         }
         let mut library = self.list("library")?;
         for file in &mut library {
@@ -377,7 +460,7 @@ impl Runtime {
                 "ruleId":task["policy"]["ruleId"].as_str().or_else(||job.and_then(|j|j.source_context["ruleId"].as_str())),"label":job.map(|j|j.title.as_str()).unwrap_or("Downloaded video"),"bundleId":job.map(|j|&j.source_context["bundleId"]),"season":job.and_then(|j|j.season),"episodes":job.map(|j|bridge::job_episodes(j))})
         }).collect::<Vec<_>>();
         Ok(
-            json!({"subtitleTasks":public_subtitles,"searches":self.public_searches()?,"recentSearches":self.recent_searches()?,"watchStates":self.list("watch-state")?,"preparations":self.list("bundle-wait")?,"indexers":self.public_indexers()?,"bundles":bundles,"version":1,"scenario":"normal","preferences":preferences,"jobs":ui_jobs,"history":history,"rules":self.list("rule")?,"library":library,"media":self.list("media")?,"logs":self.logs(None)?}),
+            json!({"subtitleTasks":public_subtitles,"searches":self.public_searches()?,"recentSearches":self.recent_searches()?,"watchStates":self.list("watch-state")?,"preparations":self.list("bundle-wait")?,"indexers":self.public_indexers()?,"bundles":bundles,"version":1,"scenario":"normal","preferences":preferences,"jobs":ui_jobs,"history":history,"rules":self.list("rule")?,"library":library,"media":self.list("media")?,"logs":self.logs(None)?,"notifications":notifications::list(self)?}),
         )
     }
 }
@@ -398,50 +481,12 @@ pub(crate) fn job_changed(app: &AppHandle, job: &AcquisitionJob, previous: &str)
             Some(&job.id),
         );
     }
-    if previous != job.status && matches!(job.status.as_str(), "done" | "error") {
-        if let Ok(p) = runtime.prefs() {
-            if flag(&p, "notifications")
-                && flag(
-                    &p,
-                    if job.status == "done" {
-                        "notifyComplete"
-                    } else {
-                        "notifyError"
-                    },
-                )
-                && !quiet_hours(&p)
-            {
-                use tauri_plugin_notification::NotificationExt;
-                let status = if job.status == "done" {
-                    "Download complete"
-                } else {
-                    "Download needs attention"
-                };
-                let body = if flag(&p, "notifyTitles") {
-                    format!("{}: {status}", job.title)
-                } else {
-                    status.into()
-                };
-                if app
-                    .notification()
-                    .builder()
-                    .title("Movie Box")
-                    .body(body)
-                    .show()
-                    .is_err()
-                {
-                    let _ = runtime.log(
-                        "warning",
-                        "notifications",
-                        "System notification could not be shown",
-                        None,
-                    );
-                }
-            }
-        }
-    }
+    notifications::download_changed(app, &runtime, job, previous);
     if job.status == "done" {
         let _ = runtime.schedule_subtitles(job);
+    }
+    if job.status == "done" && previous != "done" {
+        media_server::download_finished(app, &runtime);
     }
     if job.status == "done"
         && runtime
@@ -450,11 +495,20 @@ pub(crate) fn job_changed(app: &AppHandle, job: &AcquisitionJob, previous: &str)
             .flatten()
             .is_none()
     {
-        let file = json!({"id":job.id,"mediaId":job.media_id,"quality":job.stream_label,"size":job.received_bytes as f64/1e9,
+        let mut file = json!({"id":job.id,"mediaId":job.media_id,"quality":job.stream_label,"size":job.received_bytes as f64/1e9,
             "missing":false,"bundleId":job.source_context["bundleId"],"episodes":bridge::job_episodes(job),"season":job.season.unwrap_or(1),"path":job.path});
+        // A download that is finished again keeps the older files listed on its entry.
+        if let Ok(Some(entry)) = runtime.get("library", &job.id) {
+            if entry.get("olderFiles").is_some() {
+                file["olderFiles"] = entry["olderFiles"].clone();
+            }
+        }
         if let Err(error) = runtime.put("library", &job.id, &file) {
             eprintln!("[movibox] Could not index completed file: {error}");
         }
+    }
+    if previous != job.status {
+        upgrades::download_changed(app, job);
     }
     let _ = app.emit("movibox://backend-changed", ());
 }
@@ -480,6 +534,8 @@ pub fn start(runtime: Runtime, app: AppHandle) {
     }
     searches::start(runtime.clone(), app.clone());
     workflows::start(runtime.clone(), app.clone());
+    trakt::start(&runtime);
+    notifications::start(&app, &runtime);
     scheduler::start(runtime, app);
 }
 
@@ -524,18 +580,7 @@ pub(crate) fn download_policy(
     }
 }
 
-fn quiet_hours(p: &Value) -> bool {
-    use chrono::Timelike;
-    let zone = strv(p, "timezone")
-        .parse::<chrono_tz::Tz>()
-        .unwrap_or(chrono_tz::UTC);
-    let hour = chrono::Utc::now().with_timezone(&zone).hour();
-    match strv(p, "quietHours") {
-        "22:00–08:00" => hour >= 22 || hour < 8,
-        "23:00–07:00" => hour >= 23 || hour < 7,
-        _ => false,
-    }
-}
-
+#[cfg(test)]
+mod snapshot_tests;
 #[cfg(test)]
 mod tests;

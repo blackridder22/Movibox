@@ -121,9 +121,9 @@ impl Runtime {
             }
             .into();
             row.reason = match row.status.as_str() {
-                "ready" => "Episode mapped from the source file list",
-                "pending" => "Cloud preparation pending; Queue and wait continues automatically",
-                _ => "Prepared files do not cover this episode unambiguously",
+                "ready" => super::IN_FILE_LIST,
+                "pending" => "Still being fetched · the download starts by itself when it is ready",
+                _ => "The release does not contain this episode",
             }
             .into();
             row.filename = pick.and_then(|p| p.filename.clone());
@@ -133,7 +133,7 @@ impl Runtime {
             row.quality = pick.map(|p| strv(&p.source["display"], "quality").into());
             row.pack = pick.is_some_and(|p| super::super::flag(&p.source["display"], "pack"));
             if pick.is_some_and(|p| p.verified && p.filename.is_none()) {
-                row.reason = "Episode-scoped add-on link; file contents not inspected".into();
+                row.reason = super::DIRECT_LINK.into();
             }
         }
         saved.plan.source_count = saved

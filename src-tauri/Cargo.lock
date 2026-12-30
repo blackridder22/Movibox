@@ -1127,6 +1127,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "deadeye"
+version = "0.1.0"
+dependencies = [
+ "harbor-core",
+ "regex",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "deranged"
 version = "0.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3324,6 +3334,9 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "croner",
+ "deadeye",
+ "encoding_rs",
+ "flate2",
  "fs2",
  "futures-util",
  "gtk",
@@ -3332,6 +3345,7 @@ dependencies = [
  "keyring",
  "libc",
  "librqbit",
+ "notify-rust",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",

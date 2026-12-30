@@ -157,7 +157,11 @@ pub(super) fn select_picks(mut candidates: Vec<Pick>, selected: &[i32], method: 
                         0
                     },
                     flag(&p.source["display"], "cached"),
-                    p.source["display"]["height"].as_i64().unwrap_or(0),
+                    // The better copy wins; an older row without a score falls back to its height.
+                    p.source["display"]["score"]
+                        .as_i64()
+                        .or(p.source["display"]["height"].as_i64())
+                        .unwrap_or(0),
                     std::cmp::Reverse(p.size.unwrap_or(u64::MAX)),
                     std::cmp::Reverse(p.key.clone()),
                 )
@@ -329,6 +333,7 @@ impl Runtime {
             }
         }
         let picks = select_picks(candidates, &targets, &request.method);
+        let left_out = super::super::release::why_nothing(&reports.iter().collect::<Vec<_>>());
         let mut rows = Vec::new();
         for episode in &request.episodes {
             let pick = picks.iter().find(|p| p.episodes.contains(episode));
@@ -350,28 +355,25 @@ impl Runtime {
                     .unwrap_or_default(),
                 status: status.into(),
                 reason: match status {
-                    "existing" => "Already downloaded or queued",
+                    "existing" => "Already downloaded or downloading".into(),
                     "ready" if pick.is_some_and(|p| p.filename.is_none()) => {
-                        "Episode-scoped add-on link; file contents not inspected"
+                        super::DIRECT_LINK.into()
                     }
-                    "ready" => "Episode mapped from the source file list",
-                    "pending" => {
-                        "Candidate found; file coverage must be checked during preparation"
-                    }
-                    _ => "No unambiguous source satisfying the preferences",
-                }
-                .into(),
+                    "ready" => super::IN_FILE_LIST.into(),
+                    "pending" => "Release found · its file list is read while it is fetched".into(),
+                    _ => match &left_out {
+                        Some(why) => format!("No release matched. Left out: {why}"),
+                        None => "No release found yet".into(),
+                    },
+                },
                 source_id: pick.map(|p| strv(&p.source["display"], "id").into()),
                 source_name: pick.map(|p| strv(&p.source["display"], "name").into()),
                 filename: pick.and_then(|p| p.filename.clone()),
                 size: pick.and_then(|p| p.size),
                 quality: pick.map(|p| strv(&p.source["display"], "quality").into()),
-                language_evidence: if pick.is_some() {
-                    "Advertised audio; tracks not inspected"
-                } else {
-                    "Unknown audio"
-                }
-                .into(),
+                language_evidence: pick
+                    .map(|p| strv(&p.source["display"], "audioLabel").into())
+                    .unwrap_or_default(),
                 pack: pick.is_some_and(|p| flag(&p.source["display"], "pack")),
             });
         }
@@ -391,11 +393,13 @@ impl Runtime {
         if picks.iter().any(|p| {
             !strv(&p.source["raw"], "infoHash").is_empty() && !flag(&p.source["display"], "cached")
         }) {
-            warnings.push("Preparing uncached torrents may download the entire torrent in the selected provider cloud. Only selected files are saved locally. Missing file metadata is not proof of coverage.".into());
+            warnings.push("Releases that are not on your debrid account yet are fetched there first, which can take a while. Only the episodes you chose are saved to this computer.".into());
         }
         if rows.iter().any(|r| r.status == "missing") {
-            warnings
-                .push("Unmatched episodes stay missing; nothing is substituted silently.".into());
+            warnings.push(
+                "Episodes without a matching release stay missing. Nothing else is downloaded in their place."
+                    .into(),
+            );
         }
         let plan = BundlePlan {
             id: id.clone(),
@@ -445,13 +449,16 @@ impl Runtime {
     ) -> Result<(), String> {
         let max = (number(&self.prefs()?, "maxSize", 40.0) * 1e9) as u64;
         for display in report["sources"].as_array().into_iter().flatten() {
-            if flag(display, "blocked") {
+            if flag(display, "blocked") || (request.automatic && flag(display, "cinema")) {
                 continue;
             }
             let Some(source) = self.get("source", strv(display, "id"))? else {
                 continue;
             };
             let hash = strv(&source["raw"], "infoHash");
+            if request.avoid.iter().any(|h| h.eq_ignore_ascii_case(hash)) {
+                continue;
+            }
             let identity = if hash.is_empty() {
                 format!("direct:{}", strv(&source["raw"], "url"))
             } else {

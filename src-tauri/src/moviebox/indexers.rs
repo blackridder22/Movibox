@@ -1,12 +1,20 @@
 //! Native Torznab adapter. Credentials never enter snapshots, logs, or release records.
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::time::Duration;
 
-use futures_util::StreamExt;
 use roxmltree::Document;
 use serde_json::{json, Value};
 
-use super::{bridge::matching, catalog::http_url, flag, now, number, strv, Runtime};
+use super::{bridge::matching, catalog::http_url, flag, number, strv, Runtime};
+
+/// What a search report calls an indexer: the public index is told apart from the user's own.
+pub(super) fn origin_kind(indexer: &Value) -> &'static str {
+    if strv(indexer, "kind") == "knaben" {
+        "public"
+    } else {
+        "indexer"
+    }
+}
 
 fn endpoint(raw: &str) -> Result<url::Url, String> {
     let url = http_url(raw)?;
@@ -16,10 +24,11 @@ fn endpoint(raw: &str) -> Result<url::Url, String> {
                 .into(),
         );
     }
-    if url.scheme() != "https"
-        && !matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
-    {
-        return Err("Use HTTPS for remote indexers. HTTP is supported on localhost only.".into());
+    if url.scheme() != "https" && !super::catalog::local_address(&url) {
+        return Err(
+            "Use an https:// address for an indexer on the internet. Plain http:// works for one on this computer or your own network."
+                .into(),
+        );
     }
     Ok(url)
 }
@@ -125,27 +134,29 @@ fn releases(xml: &str) -> Result<Vec<Value>, String> {
         let hash = first("infohash");
         let hash = if hash.is_empty() { url::Url::parse(&magnet).ok().and_then(|u|u.query_pairs().find(|(k,v)| k=="xt" && v.starts_with("urn:btih:")).map(|(_,v)|v.trim_start_matches("urn:btih:").to_string())).unwrap_or_default() } else { hash };
         json!({"title":text("title"),"hash":hash.to_lowercase(),"torrentUrl":if magnet.starts_with("http"){magnet.clone()}else{String::new()},"magnet":if magnet.starts_with("magnet:"){magnet}else{String::new()},
-            "size":first("size").parse::<u64>().ok(),"languages":attrs.get("language").cloned().unwrap_or_default(),
+            "size":first("size").parse::<u64>().ok(),"seeders":first("seeders").parse::<u32>().ok(),"languages":attrs.get("language").cloned().unwrap_or_default(),
             "subtitles":attrs.get("subs").cloned().unwrap_or_default(),"ids":{"imdb":attrs.get("imdb").or_else(||attrs.get("imdbid")).and_then(|v|v.first()),"tvdb":attrs.get("tvdbid").and_then(|v|v.first()),"tmdb":attrs.get("tmdbid").and_then(|v|v.first())}})
     }).collect())
 }
 
 // Metadata is fetched without forwarding an indexer's API key or following redirects.
-async fn torrent_metadata(
+// A plain-HTTP link is followed only back to the indexer that sent it, on the user's own network.
+pub(super) async fn torrent_metadata(
     requests: &super::requests::Coordinator,
     raw: &str,
+    indexer: &str,
 ) -> Result<(String, String, Value, Vec<u8>), String> {
     let url = http_url(raw)?;
-    if url.scheme() != "https"
-        && !matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
-    {
-        return Err("torrent metadata requires HTTPS".into());
+    let own = url::Url::parse(indexer)
+        .is_ok_and(|i| i.origin() == url.origin() && super::catalog::local_address(&url));
+    if url.scheme() != "https" && !own {
+        return Err("no usable download link".into());
     }
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(8))
         .build()
-        .map_err(|_| "metadata client unavailable")?;
+        .map_err(|_| "file list could not be read")?;
     let bytes = requests
         .bytes(
             client.get(url).timeout(Duration::from_secs(8)),
@@ -156,7 +167,7 @@ async fn torrent_metadata(
         .await
         .map_err(|e| e.to_string())?;
     let meta: librqbit::TorrentMetaV1Owned =
-        librqbit::torrent_from_bytes(&bytes).map_err(|_| "invalid v1 torrent metadata")?;
+        librqbit::torrent_from_bytes(&bytes).map_err(|_| "file list could not be read")?;
     let root = meta
         .info
         .name
@@ -167,11 +178,11 @@ async fn torrent_metadata(
     for file in meta
         .info
         .iter_file_details()
-        .map_err(|_| "torrent file list invalid")?
+        .map_err(|_| "file list could not be read")?
         .take(2001)
     {
         if files.len() == 2000 {
-            return Err("torrent file list exceeds 2000 entries".into());
+            return Err("too many files to read".into());
         }
         if file.attrs().symlink || file.attrs().padding {
             continue;
@@ -179,9 +190,9 @@ async fn torrent_metadata(
         let name = file
             .filename
             .to_string()
-            .map_err(|_| "torrent filename invalid")?;
+            .map_err(|_| "file list could not be read")?;
         if std::path::Path::new(&name).is_absolute() || name.split(['/', '\\']).any(|s| s == "..") {
-            return Err("torrent filename is unsafe".into());
+            return Err("unsafe file names".into());
         }
         files.push(json!({"name":name,"size":file.len}));
     }
@@ -292,153 +303,15 @@ impl Runtime {
         Ok(self.list("indexer")?.iter().map(|i|json!({"id":i["id"],"name":i["name"],"enabled":i["enabled"],"hasKey":i["hasKey"],"origin":url::Url::parse(strv(i,"url")).ok().map(|u|u.origin().ascii_serialization()),"capabilities":i["capabilities"]})).collect())
     }
 
-    pub(super) async fn indexer_sources(
-        &self,
-        id: &str,
-        kind: &str,
-        season: Option<i32>,
-        episode: Option<i32>,
-        quality: &str,
-        language: &str,
-    ) -> Result<(Vec<Value>, Vec<Value>), String> {
-        let Some(media) = self.get("media", id)? else {
-            return Ok((vec![], vec![]));
-        };
-        let prefs = self.prefs()?;
-        let mut found = Vec::new();
-        let mut diagnostics = Vec::new();
-        let mut metadata_budget = 8usize;
-        let indexers = self
+    pub(super) fn enabled_indexers(&self) -> Result<Vec<Value>, String> {
+        Ok(self
             .list("indexer")?
             .into_iter()
             .filter(|i| flag(i, "enabled"))
-            .collect::<Vec<_>>();
-        let responses = futures_util::stream::iter(indexers.into_iter().map(|indexer| {
-            let media = &media;
-            async move {
-                let result = tokio::time::timeout(
-                    Duration::from_secs(45),
-                    self.search_indexer(&indexer, media, season, episode),
-                )
-                .await
-                .unwrap_or_else(|_| Err("Indexer search deadline exceeded".into()));
-                (indexer, result)
-            }
-        }))
-        .buffered(3)
-        .collect::<Vec<_>>()
-        .await;
-        for (indexer, response) in responses {
-            let mut rejected = BTreeMap::<String, usize>::new();
-            let items = match response {
-                Ok(items) => items,
-                Err(error) => {
-                    diagnostics.push(json!({"name":indexer["name"],"status":"failed","received":0,"accepted":0,"rejected":{},"message":error}));
-                    continue;
-                }
-            };
-            let received = items.len();
-            let before = found.len();
-            for mut release in items {
-                if matching::identity(&media, strv(&release, "title"), &release["ids"]).is_ok()
-                    && strv(&release, "hash").is_empty()
-                    && !strv(&release, "torrentUrl").is_empty()
-                {
-                    if metadata_budget == 0 {
-                        *rejected
-                            .entry("torrent metadata lookup limit reached".into())
-                            .or_default() += 1;
-                        continue;
-                    }
-                    metadata_budget -= 1;
-                    match torrent_metadata(&self.requests, strv(&release, "torrentUrl")).await {
-                        Ok((hash, root, files, bytes)) => {
-                            self.put("source-torrent", &hash, &json!({"bytes":bytes,"at":now()}))?;
-                            release["hash"] = json!(hash);
-                            release["files"] = files;
-                            release["torrentRoot"] = json!(root);
-                        }
-                        Err(error) => {
-                            *rejected.entry(error).or_default() += 1;
-                            continue;
-                        }
-                    }
-                }
-                let hash = strv(&release, "hash");
-                let title = strv(&release, "title");
-                let identity = matching::identity(&media, title, &release["ids"]);
-                let mut raw = json!({"name":title,"title":title,"infoHash":hash,"magnet":release["magnet"],"torrentRoot":release["torrentRoot"],"indexerId":indexer["id"],"addonId":indexer["id"],"addonName":indexer["name"],"behaviorHints":{"videoSize":release["size"]}});
-                let parsed = serde_json::from_value::<harbor_core::Stream>(raw.clone())
-                    .map(harbor_core::parser::parse_stream)
-                    .map_err(|_| "Invalid indexer release")?;
-                let parsed_json = serde_json::to_value(&parsed).map_err(|e| e.to_string())?;
-                let height = super::sources::resolution_height(strv(&parsed_json, "resolution"));
-                let mut languages = parsed.audio_languages.clone();
-                languages.extend(
-                    release["languages"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .flat_map(|s| s.split([',', '/', ';']))
-                        .map(str::to_owned),
-                );
-                let pack = matching::release_season(title).is_some()
-                    && matching::episode_numbers(title).is_none();
-                let reason = if identity.is_err() {
-                    identity.as_ref().err().copied()
-                } else if hash.len() != 40 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
-                    Some("missing supported torrent hash")
-                } else if height < super::sources::resolution_height(quality) {
-                    Some("quality below preference")
-                } else if !language.is_empty()
-                    && language != "Any language"
-                    && !languages
-                        .iter()
-                        .any(|l| matching::language_code(l) == matching::language_code(language))
-                {
-                    Some("requested audio language not advertised")
-                } else if season.is_some()
-                    && matching::release_season(title).is_some_and(|s| Some(s) != season)
-                {
-                    Some("different season")
-                } else if episode.is_some()
-                    && matching::episode_numbers(title)
-                        .is_some_and(|(_, es)| !es.contains(&episode.unwrap_or_default()))
-                {
-                    Some("different episode")
-                } else if !pack
-                    && number(&release, "size", 0.0) > number(&prefs, "maxSize", 40.0) * 1e9
-                {
-                    Some("size exceeds limit")
-                } else {
-                    None
-                };
-                if let Some(reason) = reason {
-                    *rejected.entry(reason.into()).or_default() += 1;
-                    continue;
-                }
-                raw["identityEvidence"] = json!(identity.unwrap_or_default());
-                if !strv(&release, "magnet").is_empty()
-                    && self.get("source-torrent", hash)?.is_none()
-                {
-                    self.put(
-                        "source-torrent",
-                        hash,
-                        &json!({"magnet":release["magnet"],"at":now()}),
-                    )?;
-                }
-                let sid = uuid::Uuid::new_v4().to_string();
-                let display = json!({"id":sid,"name":format!("{} · {}",strv(&indexer,"name"),title),"releaseTitle":title,"quality":format!("{}p · {}",height,if languages.is_empty(){"Unknown audio".into()}else{languages.join(", ")}),"height":height,"size":release["size"].as_u64().map(|s|s as f64/1e9),"pack":pack,"cached":false,"availability":"Cache not checked","verification":"unverified","languageEvidence":"Advertised by release; audio tracks not inspected","mediaId":id,"season":season,"episode":episode});
-                self.put("source",&sid,&json!({"raw":raw,"display":display,"files":release["files"],"at":now(),"mediaId":id,"kind":kind,"season":season,"episode":episode}))?;
-                found.push(display);
-            }
-            diagnostics.push(json!({"name":indexer["name"],"status":"searched","received":received,"accepted":found.len()-before,"rejected":rejected,"message":format!("{received} native Torznab results; search limited to 3 pages per title") }));
-        }
-        Ok((found, diagnostics))
+            .collect())
     }
 
-    async fn search_indexer(
+    pub(super) async fn search_indexer(
         &self,
         indexer: &Value,
         media: &Value,
@@ -456,7 +329,7 @@ impl Runtime {
             let hits = value["hits"]
                 .as_array()
                 .ok_or("Public source returned no valid results array")?;
-            return Ok(hits.iter().filter(|h|h["hash"].as_str().is_some()).map(|h|json!({"title":h["title"],"hash":strv(h,"hash").to_lowercase(),"magnet":h["magnetUrl"],"size":h["bytes"],"ids":{},"languages":[]})).collect());
+            return Ok(hits.iter().filter(|h|h["hash"].as_str().is_some()).map(|h|json!({"title":h["title"],"hash":strv(h,"hash").to_lowercase(),"magnet":h["magnetUrl"],"size":h["bytes"],"seeders":h["seeders"],"ids":{},"languages":[]})).collect());
         }
         let caps = &indexer["capabilities"];
         let preferred = if strv(media, "kind") == "movie" {
@@ -602,15 +475,47 @@ mod tests {
         let server = tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
-        let (hash, _, files, original) =
-            torrent_metadata(&crate::moviebox::requests::Coordinator::default(), &url)
-                .await
-                .unwrap();
+        let requests = crate::moviebox::requests::Coordinator::default();
+        let (hash, _, files, original) = torrent_metadata(&requests, &url, &url).await.unwrap();
         assert_eq!(hash, expected.info_hash.as_string());
         assert_eq!(files[0]["name"], "Owned.S01E01.mp4");
         assert_eq!(files[0]["size"], 123);
         assert_eq!(original, bytes);
+        // A plain-HTTP link is only followed back to the indexer that sent it.
+        assert_eq!(
+            torrent_metadata(&requests, &url, "http://192.168.1.20:9696/1/api")
+                .await
+                .unwrap_err(),
+            "no usable download link"
+        );
         server.abort();
+    }
+    #[test]
+    fn plain_http_is_accepted_only_on_the_users_own_network() {
+        for local in [
+            "http://localhost:9696/1/api",
+            "http://127.0.0.1:9117/api",
+            "http://[::1]:9696/api",
+            "http://192.168.1.20:9696/1/api",
+            "http://10.0.0.5:9696/api",
+            "http://172.20.0.3:9696/api",
+            "http://100.101.102.103:9696/api",
+            "http://prowlarr:9696/1/api",
+            "http://nas.local:9696/api",
+            "http://[fd12:3456::1]:9696/api",
+        ] {
+            assert!(endpoint(local).is_ok(), "{local}");
+        }
+        for remote in [
+            "http://indexer.example/api",
+            "http://8.8.8.8/api",
+            "http://172.32.0.1/api",
+            "http://100.128.0.1/api",
+            "http://[2001:db8::1]/api",
+        ] {
+            assert!(endpoint(remote).is_err(), "{remote}");
+        }
+        assert!(endpoint("https://indexer.example/api").is_ok());
     }
     #[tokio::test]
     async fn indexer_does_not_forward_key_across_redirects_or_echo_errors() {

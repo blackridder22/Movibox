@@ -40,6 +40,11 @@ pub(super) fn torbox_error(value: &Value, mut error: RequestError) -> RequestErr
         "COOLDOWN_LIMIT" | "TOO_MANY_REQUESTS" => {
             ("TorBox requires a cooldown before retrying", true, true)
         }
+        "RATE_LIMIT_EXCEEDED" => (
+            "TorBox is receiving requests too quickly; waiting before retry",
+            true,
+            false,
+        ),
         "DUPLICATE_ITEM" => (
             "Torrent already exists; checking your TorBox account",
             true,

@@ -2,18 +2,27 @@ use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub(super) fn test_runtime(path: &Path) -> Runtime {
+    runtime_on(Arc::new(Mutex::new(Connection::open(path).unwrap())))
+}
+/// The app shares one connection between the download queue and the runtime.
+pub(super) fn runtime_on(db: Arc<Mutex<Connection>>) -> Runtime {
     let runtime = Runtime {
-        db: Arc::new(Mutex::new(Connection::open(path).unwrap())),
+        db,
         client: reqwest::Client::new(),
         running_rules: Arc::default(),
         credential: Arc::default(),
+        addon_links: Arc::default(),
         preparation: Arc::default(),
         subtitle_wake: Arc::default(),
         subtitle_commit: Arc::default(),
+        subtitles: super::subtitles::Session::default(),
         workflow_commit: Arc::default(),
         search_workers: Arc::default(),
         interactive_search: Arc::default(),
         requests: super::requests::Coordinator::default(),
+        trakt: super::trakt::Session::default(),
+        media_server: super::media_server::Session::default(),
+        notifications: super::notifications::Center::recording(),
         provider_url: None,
     };
     runtime.initialize_documents().unwrap();
@@ -166,7 +175,7 @@ async fn metadata_only_setup_returns_actionable_report_and_persistent_search_log
     assert_eq!(report["state"], "missing_provider");
     assert!(report["sources"].as_array().unwrap().is_empty());
     assert_eq!(report["providers"][0]["status"], "skipped");
-    assert!(strv(&report, "summary").contains("Cinemeta"));
+    assert!(strv(&report, "summary").contains("No source is set up"));
     assert!(report["warnings"].as_array().unwrap().is_empty()); // No unnecessary credential or TorBox request.
     assert!(!report.to_string().contains("fixture-secret"));
     assert!(!report.to_string().contains(&root));
@@ -179,7 +188,7 @@ async fn metadata_only_setup_returns_actionable_report_and_persistent_search_log
         .any(|l| strv(l, "message").contains("Source search started")));
     assert!(logs
         .iter()
-        .any(|l| strv(l, "message").contains("no download-source request")));
+        .any(|l| strv(l, "message").contains("does not supply downloads")));
     assert!(logs
         .iter()
         .all(|l| !l.to_string().contains("fixture-secret")));
@@ -195,7 +204,7 @@ async fn metadata_only_setup_returns_actionable_report_and_persistent_search_log
         )
         .await
         .unwrap_err()
-        .contains("Torznab indexer"));
+        .contains("No source is set up"));
     task.abort();
     drop(reopened);
     std::fs::remove_dir_all(dir).unwrap();
@@ -242,13 +251,14 @@ async fn source_failure_and_filtered_empty_results_have_distinct_diagnostics() {
     assert_eq!(report["state"], "empty");
     assert_eq!(report["providers"][0]["status"], "searched");
     assert_eq!(report["providers"][0]["received"], 4);
+    assert_eq!(report["providers"][0]["rejected"]["unreadable result"], 3);
     assert_eq!(
-        report["providers"][0]["rejected"]["invalid source metadata"],
-        3
+        report["providers"][0]["rejected"]["lower quality than you asked for"],
+        1
     );
     assert_eq!(
-        report["providers"][0]["rejected"]["quality below preference"],
-        1
+        report["summary"],
+        "Nothing usable was found. Left out: unreadable result (3), lower quality than you asked for (1)."
     );
     let report = runtime
         .search_sources(
@@ -264,5 +274,43 @@ async fn source_failure_and_filtered_empty_results_have_distinct_diagnostics() {
     assert_eq!(report["state"], "matches");
     assert_eq!(report["sources"][0]["verification"], "unverified");
     assert!(!report.to_string().contains("https://example.com"));
+    // Each result says where it came from and what it is.
+    let source = &report["sources"][0];
+    assert_eq!(source["origin"]["kind"], "addon");
+    assert_eq!(source["releaseTitle"], "Owned.Film.1080p.English.mkv");
+    assert_eq!(
+        (&source["height"], &source["audioLabel"]),
+        (&json!(1080), &json!("English"))
+    );
+    assert_eq!(
+        (&source["fits"], &source["direct"]),
+        (&json!(true), &json!(true))
+    );
+    assert_eq!(report["providers"][0]["kind"], "addon");
+    // A lenient search keeps what misses the asked quality and says why.
+    let report = runtime
+        .search_releases(
+            "tt-fixture",
+            "movie",
+            None,
+            None,
+            "4K or better",
+            "French",
+            true,
+        )
+        .await
+        .unwrap();
+    assert_eq!(report["state"], "matches");
+    assert_eq!(report["sources"][0]["fits"], false);
+    assert_eq!(
+        report["sources"][0]["fitNote"],
+        "Lower quality than you asked for"
+    );
+    let health = runtime.source_health().unwrap();
+    assert_eq!(
+        (&health[0]["failures"], &health[0]["received"]),
+        (&json!(0), &json!(4))
+    );
+    assert!(health[0]["lastOkAt"].is_i64());
     task.abort();
 }

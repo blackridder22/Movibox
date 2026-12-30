@@ -5,6 +5,9 @@ use futures_util::future::{AbortHandle, Abortable};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
+/// Starts a search the moment it is asked for, without waiting for the next look at the queue.
+static WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 impl Runtime {
     pub(super) fn create_search(&self, input: &Value) -> Result<Value, String> {
         let _guard = self
@@ -23,7 +26,7 @@ impl Runtime {
             )
             .map_err(|_| "Invalid bundle request")?,
             "sources" => {
-                json!({"id":media["id"],"kind":media["kind"],"season":request["season"],"episode":request["episode"],"quality":request["quality"],"language":request["language"]})
+                json!({"id":media["id"],"kind":media["kind"],"season":request["season"],"episode":request["episode"],"quality":request["quality"],"language":request["language"],"lenient":request["lenient"]==true})
             }
             _ => return Err("Unknown search type".into()),
         };
@@ -53,6 +56,7 @@ impl Runtime {
         let id = uuid::Uuid::new_v4().to_string();
         let task = json!({"id":id,"kind":kind,"mediaId":media["id"],"title":media["title"],"request":request,"context":context,"destination":input["destination"],"state":"queued","message":"Waiting to search sources","createdAt":now(),"updatedAt":now()});
         self.put("search-job", &id, &task)?;
+        WAKE.notify_one();
         for old in existing
             .iter()
             .filter(|s| !matches!(strv(s, "state"), "queued" | "running"))
@@ -77,6 +81,7 @@ impl Runtime {
         for task in &mut tasks {
             if let Some(v) = task.as_object_mut() {
                 v.remove("result");
+                v.remove("partial");
                 v.remove("context");
             }
         }
@@ -89,6 +94,7 @@ impl Runtime {
             .map_err(|_| "Search store unavailable")?;
         let mut task = self.get("search-job", id)?.ok_or("Search not found")?;
         if matches!(strv(&task, "state"), "queued" | "running") {
+            forget_partial(&mut task);
             task["state"] = json!("canceled");
             task["message"] = json!("Canceled by you");
             task["updatedAt"] = json!(now());
@@ -117,12 +123,16 @@ impl Runtime {
         if !matches!(strv(&task, "state"), "queued" | "running") {
             return Ok(());
         }
+        forget_partial(&mut task);
         match result {
             Ok(result) => {
+                // A search that had nothing to ask, or found nothing, must not read as a success.
+                task["message"] = json!(match strv(&result, "state") {
+                    "matches" | "" => "Results are ready. Nothing downloads until you choose.",
+                    _ => strv(&result, "summary"),
+                });
                 task["result"] = result;
                 task["state"] = json!("complete");
-                task["message"] =
-                    json!("Sources ready to review. Nothing downloaded automatically.");
             }
             Err(error) => {
                 task["state"] = json!("error");
@@ -161,16 +171,42 @@ impl Runtime {
                 .await?;
             serde_json::to_value(plan).map_err(|_| "Could not save bundle review".into())
         } else {
-            self.search_sources(
+            let id = strv(task, "id");
+            let progress = |report: Value| {
+                // Written only while the search still runs, so a late answer cannot undo a cancel.
+                let Ok(_guard) = self.workflow_commit.lock() else {
+                    return;
+                };
+                let Ok(Some(mut job)) = self.get("search-job", id) else {
+                    return;
+                };
+                if job["state"] != "running" {
+                    return;
+                }
+                job["message"] = report["summary"].clone();
+                job["partial"] = report;
+                if self.put("search-job", id, &job).is_ok() {
+                    let _ = app.emit("movibox://search-progress", id);
+                }
+            };
+            self.search_live(
                 strv(r, "id"),
                 strv(r, "kind"),
                 r["season"].as_i64().map(|n| n as i32),
                 r["episode"].as_i64().map(|n| n as i32),
                 strv(r, "quality"),
                 strv(r, "language"),
+                r["lenient"] == true,
+                Some(&progress),
             )
             .await
         }
+    }
+}
+/// What a search had found so far is replaced by how it ended.
+fn forget_partial(task: &mut Value) {
+    if let Some(task) = task.as_object_mut() {
+        task.remove("partial");
     }
 }
 pub(super) fn start(runtime: Runtime, app: AppHandle) {
@@ -227,7 +263,10 @@ pub(super) fn start(runtime: Runtime, app: AppHandle) {
                 });
                 let _ = app.emit("movibox://backend-changed", ());
             }
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            tokio::select! {
+                _ = WAKE.notified() => {}
+                _ = tokio::time::sleep(std::time::Duration::from_secs(1)) => {}
+            }
         }
     });
 }

@@ -17,10 +17,16 @@ pub async fn moviebox_request(
         .installing()
         && !matches!(
             action.as_str(),
-            "snapshot" | "updates.status" | "logs" | "diagnostics" | "storage" | "search.get"
+            "snapshot"
+                | "updates.status"
+                | "logs"
+                | "diagnostics"
+                | "storage"
+                | "storage.space"
+                | "search.get"
         )
     {
-        return Err("An update is being installed. Wait for Movie Box to restart.".into());
+        return Err("An update is being installed. Wait for MoviBox to restart.".into());
     }
     let runtime = runtime.inner().clone();
     let result = dispatch(&app, &runtime, acquisition, &action, input).await;
@@ -33,11 +39,27 @@ pub async fn moviebox_request(
                 | "backup.latest"
                 | "catalog"
                 | "detail"
+                | "tmdb.feed"
+                | "tmdb.genres"
                 | "sources"
+                | "sources.health"
                 | "search.get"
+                | "trakt.status"
+                | "mediaserver.status"
+                | "subtitles.search"
+                | "subtitles.status"
+                | "trakt.watchlist"
+                | "trakt.playback"
                 | "logs"
                 | "diagnostics"
                 | "storage"
+                | "storage.space"
+                | "notification.status"
+                | "notification.test"
+                | "notification.settings"
+                | "provider.code.start"
+                | "provider.code.poll"
+                | "provider.code.cancel"
         )
     {
         let _ = app.emit("movibox://backend-changed", ());
@@ -100,7 +122,10 @@ async fn dispatch(
             app.opener().open_path(recovery.to_string_lossy(), None::<&str>).map_err(|_| "Could not open recovery folder")?;
             Ok(Value::Null)
         }
-        "snapshot" => runtime.snapshot(&acquisition),
+        "snapshot" => Ok(super::revisions::unknown_parts(
+            runtime.snapshot(&acquisition)?,
+            &input["known"],
+        )),
         "catalog" => {
             runtime
                 .catalog(
@@ -114,13 +139,40 @@ async fn dispatch(
         "activity.search.record" => runtime.record_recent_search(&input),
         "activity.search.remove" => { runtime.remove_recent_search(id)?; Ok(Value::Null) },
         "activity.search.clear" => { runtime.clear_recent_searches()?; Ok(Value::Null) },
-        "watch.set" => runtime.set_watched(&input),
+        "watch.set" => {
+            let before = runtime.get("watch-state", strv(&input, "mediaId").trim())?.unwrap_or(Value::Null);
+            let mut state = runtime.set_watched_and_sync(&input)?;
+            // Nothing is fetched for a title the user has just said they watched.
+            let pointless = super::activity::queued_now_watched(&before, &state, &acquisition.list_jobs()?);
+            for job in &pointless {
+                acquisition::acquisition_cancel(app.clone(), acquisition.clone(), job.clone())?;
+                runtime.log("info", "library", "Queued download canceled: its title was marked watched", Some(job))?;
+            }
+            state["canceledDownloads"] = json!(pointless.len());
+            Ok(state)
+        }
         "tmdb.connect" => {runtime.connect_tmdb(strv(&input,"token")).await?;Ok(Value::Null)},
         "tmdb.disconnect" => {runtime.disconnect_tmdb()?;Ok(Value::Null)},
+        "tmdb.feed" => runtime.tmdb_feed(&input).await,
+        "tmdb.genres" => runtime.tmdb_genres(strv(&input, "kind")).await,
+        "trakt.status" => runtime.trakt_status().await,
+        "trakt.device.start" => runtime.start_trakt_device(strv(&input,"clientId"),strv(&input,"clientSecret")).await,
+        "trakt.device.poll" => runtime.poll_trakt_device().await,
+        "trakt.disconnect" => {runtime.disconnect_trakt().await?;Ok(Value::Null)},
+        "trakt.import" => runtime.import_trakt().await,
+        "trakt.sync" => runtime.sync_trakt().await,
+        "mediaserver.status" => runtime.media_server_status(),
+        "mediaserver.connect" => runtime.connect_media_server(&input).await,
+        "mediaserver.disconnect" => runtime.disconnect_media_server(),
+        "mediaserver.toggle" => runtime.toggle_media_server(flag(&input,"enabled")),
+        "mediaserver.refresh" => runtime.refresh_media_server().await,
+        "trakt.watchlist" => runtime.trakt_list(super::trakt_lists::Kind::Watchlist, flag(&input,"refresh")).await,
+        "trakt.playback" => runtime.trakt_list(super::trakt_lists::Kind::Playback, flag(&input,"refresh")).await,
         "search.start" => runtime.create_search(&input),
         "search.get" => runtime.search_result(id),
         "search.cancel" => { if !id.is_empty() {runtime.cancel_background_search(id)?;} else {runtime.cancel_search(strv(&input,"requestId"))?;} Ok(Value::Null)},
-        "sources" => runtime.interactive(strv(&input,"requestId"),runtime.search_sources(id,strv(&input,"kind"),input["season"].as_i64().map(|n|n as i32),input["episode"].as_i64().map(|n|n as i32),strv(&input,"quality"),strv(&input,"language"))).await,
+        "sources" => runtime.interactive(strv(&input,"requestId"),runtime.search_releases(id,strv(&input,"kind"),input["season"].as_i64().map(|n|n as i32),input["episode"].as_i64().map(|n|n as i32),strv(&input,"quality"),strv(&input,"language"),flag(&input,"lenient"))).await,
+        "sources.health" => runtime.source_health().map(Value::from),
         "indexer.public" => {
             runtime.put("indexer","knaben",&json!({"id":"knaben","kind":"knaben","name":"Knaben public search","url":"https://api.knaben.org/v1","enabled":true,"hasKey":false,"capabilities":{"public":true}}))?;
             Ok(Value::Null)
@@ -199,7 +251,21 @@ async fn dispatch(
             runtime.put("settings","preferences",&p)?;
             Ok(Value::Null)
         }
-        "bundle.wait" => {let p=runtime.prefs()?;runtime.queue_wait(id,strv(&input,"destination"),strv(&p,"transferWindow"),strv(&p,"timezone"),None)},
+        "provider.code.start" => super::provider_code::start(runtime, strv(&input, "provider")).await,
+        "provider.code.poll" => {
+            // An approved code yields the account's key, which takes the pasted key's own path.
+            let answer = super::provider_code::poll(runtime, strv(&input, "attempt"), |key| {
+                Box::pin(dispatch(app, runtime, acquisition, "provider.connect", json!({"provider":"torbox","key":key})))
+            })
+            .await?;
+            // A check that is still waiting changes nothing the interface shows.
+            if answer["state"] == "connected" {
+                let _ = app.emit("movibox://backend-changed", ());
+            }
+            Ok(answer)
+        }
+        "provider.code.cancel" => super::provider_code::cancel(strv(&input, "attempt")),
+        "bundle.wait" =>{let p=runtime.prefs()?;runtime.queue_wait(id,strv(&input,"destination"),strv(&p,"transferWindow"),strv(&p,"timezone"),None)},
         "bundle.wait.control" => runtime.control_wait(id,strv(&input,"action")),
         "subtitles.find" => {
             let runtime=runtime.clone();
@@ -207,24 +273,24 @@ async fn dispatch(
             tokio::task::spawn_blocking(move ||runtime.find_subtitles(&acquisition,&input)).await.map_err(|_|"Subtitle queue request interrupted")?
         },
         "subtitles.import" => {
-            let task = runtime.get("subtitle-job",id)?.ok_or("Subtitle task not found")?;
-            let job = acquisition.load_job(strv(&task,"jobId"))?.ok_or("Video download not found")?;
-            let runtime = runtime.clone();
-            let id = id.to_owned();
-            let path = std::path::PathBuf::from(strv(&input,"path"));
-            tokio::task::spawn_blocking(move || runtime.import_subtitle(&job,&id,&path)).await.map_err(|_|"Subtitle import interrupted")??;
-            Ok(Value::Null)
+            let runtime=runtime.clone();
+            let acquisition=acquisition.inner().clone();
+            tokio::task::spawn_blocking(move ||runtime.import_subtitle(&acquisition,&input)).await.map_err(|_|"Subtitle import interrupted")?
         },
+        "subtitles.search" => runtime.search_subtitles(&acquisition,&input).await,
+        "subtitles.save" => runtime.save_subtitle(&acquisition,&input).await,
+        "subtitles.remove" => {
+            let runtime=runtime.clone();
+            let acquisition=acquisition.inner().clone();
+            tokio::task::spawn_blocking(move ||runtime.remove_subtitle(&acquisition,&input)).await.map_err(|_|"Subtitle request interrupted")?
+        },
+        "subtitles.dismiss" => runtime.dismiss_subtitles(&input),
+        "subtitles.status" => runtime.subtitle_status(flag(&input,"check")).await,
         "subtitles.connect" => runtime.connect_subtitles(&input).await,
-        "subtitles.disconnect" => {
-            match keyring::Entry::new("app.movibox.backend","opensubtitles").map_err(|_|"Credential store unavailable")?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>{},Err(_)=>return Err("Could not remove subtitle credentials".into())}
-            let mut p=runtime.prefs()?;p["subtitlesAccount"]=json!({"connected":false});runtime.put("settings","preferences",&p)?;Ok(Value::Null)
-        }
+        "subtitles.disconnect" => {runtime.disconnect_subtitles()?;Ok(Value::Null)},
         "subtitles.retry" => {runtime.retry_subtitles(id)?;Ok(Value::Null)},
-        "addon.add" => {
-            runtime.add_addon(strv(&input, "url")).await?;
-            Ok(Value::Null)
-        }
+        "addon.add" => runtime.add_addon(strv(&input, "url")).await,
+        "addon.replace" => runtime.replace_addon(id, strv(&input, "url")).await,
         "addon.configure" => {
             let p = runtime.prefs()?;
             let addon = p["addons"]
@@ -233,7 +299,7 @@ async fn dispatch(
                 .flatten()
                 .find(|a| strv(a, "id") == id)
                 .ok_or("Add-on not found")?;
-            let mut url = super::catalog::http_url(strv(addon, "url"))?;
+            let mut url = super::catalog::http_url(super::addon_links::link(addon)?)?;
             let path = url.path().trim_end_matches("manifest.json").to_string() + "configure";
             url.set_path(&path);
             use tauri_plugin_opener::OpenerExt;
@@ -247,7 +313,7 @@ async fn dispatch(
             let was_subtitles_enabled=flag(&p,"subtitlesEnabled");
             let patch = input.as_object().ok_or("Invalid settings update")?;
             for (k, v) in patch {
-                if ["provider", "providerAccounts", "subtitlesAccount", "tmdbConnected"].contains(&k.as_str()) {
+                if ["provider", "providerAccounts", "subtitlesAccount", "tmdbConnected", "traktConnected", "traktUser"].contains(&k.as_str()) {
                     continue;
                 }
                 if k == "addons" {
@@ -472,14 +538,6 @@ async fn dispatch(
             }
             Ok(Value::Null)
         }
-        "player.iina" => {
-            let path=if strv(&input,"target")=="library" {runtime.get("library",id)?.ok_or("Library entry not found")?["path"].as_str().ok_or("Library path missing")?.to_owned()}else{
-                let job=acquisition.load_job(id)?.ok_or("Download not found")?;
-                if job.status!="done" {return Err("Finish downloading this video before opening it".into());}
-                job.path
-            };
-            super::player::open_iina(Path::new(&path)).await?; Ok(Value::Null)
-        }
         "library.removeMany" => {
             let ids = input["ids"]
                 .as_array()
@@ -514,6 +572,7 @@ async fn dispatch(
             }
             Ok(Value::Null)
         }
+        "library.trashOlder" => runtime.trash_older(id, strv(&input, "olderId")),
         "library.folder" => {
             let p = runtime.prefs()?;
             let path = Path::new(strv(&p, "folder"));
@@ -544,16 +603,23 @@ async fn dispatch(
                 json!({"free":fs2::available_space(path).map_err(|_|"Could not read free space")?,"total":fs2::total_space(path).map_err(|_|"Could not read disk size")?,"writable":true}),
             )
         }
-        "notification.test" => {
-            use tauri_plugin_notification::NotificationExt;
-            app.notification()
-                .builder()
-                .title("Movie Box")
-                .body("Notifications are ready.")
-                .show()
-                .map_err(|_| "System notification could not be shown")?;
-            Ok(Value::Null)
+        // Pages read this on every visit, so unlike "storage" it never creates or writes anything.
+        "storage.space" => {
+            let p = runtime.prefs()?;
+            let path = Path::new(strv(&p, "folder"));
+            if !path.is_dir() {
+                return Err("Library folder is not available".into());
+            }
+            Ok(json!({
+                "free": fs2::available_space(path).map_err(|_| "Could not read free space")?,
+                "total": fs2::total_space(path).map_err(|_| "Could not read disk size")?,
+            }))
         }
+        "notification.status" => Ok(super::notifications::status()),
+        "notification.test" => super::notifications::test(runtime).await,
+        "notification.settings" => super::notifications::open_settings(app),
+        "notification.read" => super::notifications::mark_read(runtime, &input),
+        "notification.clear" => super::notifications::clear(runtime),
         "logs" => Ok(json!(runtime.logs(input["subject"].as_str())?)),
         "diagnostics" => Ok(
             json!({"version":env!("CARGO_PKG_VERSION"),"platform":std::env::consts::OS,"backend":"native","providerConfigured":flag(&runtime.prefs()?,"provider"),"jobs":acquisition.list_jobs()?.len(),"rules":runtime.list("rule")?.len(),"logs":runtime.logs(None)?}),
@@ -583,6 +649,7 @@ fn remove_library_entry(runtime: &Runtime, id: &str, input: &Value) -> Result<()
     }
     runtime.remove("library", id)?;
     runtime.put("hidden-library", id, &json!(true))?;
+    runtime.restore_older(&file)?;
     runtime.log(
         "info",
         "library",

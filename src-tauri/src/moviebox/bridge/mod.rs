@@ -18,7 +18,17 @@ pub(super) struct BundleRequest {
     pub language: String,
     #[serde(default = "default_method")]
     pub method: String,
+    /// Chosen by a monitor, with nobody looking: cinema recordings are never taken.
+    #[serde(default)]
+    pub automatic: bool,
+    /// Releases that already failed for this monitor, by torrent hash.
+    #[serde(default)]
+    pub avoid: Vec<String>,
 }
+/// Why an episode is ready, in the words the review shows.
+const DIRECT_LINK: &str = "Direct link from the add-on · the file is checked when it downloads";
+const IN_FILE_LIST: &str = "Found in the release's file list";
+
 fn default_method() -> String {
     "Season pack".into()
 }

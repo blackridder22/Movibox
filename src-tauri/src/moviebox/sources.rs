@@ -1,9 +1,5 @@
-use super::{
-    catalog::{http_url, supports},
-    flag, now, number, safe_name, strv, Runtime,
-};
+use super::{catalog::http_url, flag, now, number, safe_name, strv, Runtime};
 use crate::acquisition::{AcquisitionJob, AcquisitionState, EnqueueAcquisition};
-use futures_util::{stream, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{
@@ -12,6 +8,7 @@ use std::sync::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 pub(super) const TORBOX: &str = "https://api.torbox.app/v1/api";
+pub(super) use super::deadeye::NO_SOURCE;
 
 impl Runtime {
     pub(super) fn torbox_base(&self) -> &str {
@@ -23,11 +20,16 @@ impl Runtime {
     }
 
     pub(super) async fn torbox(&self, request: reqwest::RequestBuilder) -> Result<Value, String> {
+        // The two questions a search asks are worth repeating for a moment: every episode of a
+        // series asks the library for the same title.
         let ttl = request
             .try_clone()
             .and_then(|r| r.build().ok())
-            .filter(|r| r.url().path().ends_with("checkcached"))
-            .map(|_| 30_000)
+            .map(|r| match r.url().path() {
+                path if path.ends_with("checkcached") => 30_000,
+                path if path.ends_with("downloads/search") => 60_000,
+                _ => 0,
+            })
             .unwrap_or(0);
         let result = self
             .requests
@@ -62,7 +64,8 @@ impl Runtime {
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|s| !flag(s, "blocked"))
+            // Nothing picks a cinema recording on the user's behalf, whatever quality was asked.
+            .filter(|s| !flag(s, "blocked") && !flag(s, "cinema"))
             .cloned()
             .collect())
     }
@@ -75,331 +78,86 @@ impl Runtime {
         quality: &str,
         language: &str,
     ) -> Result<Value, String> {
-        if !["movie", "series"].contains(&kind) || id.is_empty() {
-            return Err("Choose a movie or series before searching sources".into());
-        }
-        let request_id = uuid::Uuid::new_v4().to_string();
-        let started = now();
-        let target = match (season, episode) {
-            (Some(s), Some(e)) => format!("series S{s:02}E{e:02}"),
-            _ => kind.into(),
-        };
-        self.log(
-            "info",
-            "sources",
-            &format!("Source search started for {target}"),
-            Some(&request_id),
-        )?;
-        self.db.lock().map_err(|_| "Database unavailable")?.execute(
-            "DELETE FROM moviebox_documents WHERE kind='source' AND json_extract(payload,'$.at') < ?1", [now() - 86_400_000],
-        ).map_err(|e| e.to_string())?;
-        let p = self.prefs()?;
-        let timeout = std::time::Duration::from_secs(
-            strv(&p, "sourceTimeout")
-                .split_whitespace()
-                .next()
-                .and_then(|n| n.parse().ok())
-                .unwrap_or(20)
-                .clamp(1, 60),
-        );
-        let resource_id = match (season, episode) {
-            (Some(s), Some(e)) => format!("{id}:{s}:{e}"),
-            _ => id.into(),
-        };
-        let addons = p["addons"].as_array().cloned().unwrap_or_default();
-        let addon_requests = stream::iter(addons.into_iter().filter(|a| flag(a, "enabled")).map(|addon| {
-            let resource_id = resource_id.clone(); let p = p.clone();
-            async move {
-                let name = public_addon_name(strv(&addon,"name"));
-                let mut diagnostic = json!({"name":name,"status":"skipped","received":0,"accepted":0,"rejected":{},"message":""});
-                let result = async {
-                    if kind == "series" && season.is_some() && episode.is_none() {
-                        diagnostic["message"] = json!("Stremio streams are episode-scoped; used when season indexers leave gaps.");
-                        return Ok(Vec::new());
-                    }
-                    let manifest = tokio::time::timeout(timeout, self.manifest(&addon)).await.map_err(|_|"Manifest request timed out".to_string())??;
-                    if !supports(&manifest,"stream",kind,&resource_id) {
-                        diagnostic["message"] = json!("Metadata/catalog only for this title; no download-source request was sent.");
-                        return Ok(Vec::new());
-                    }
-                    diagnostic["status"] = json!("searched");
-                    let mut url = super::catalog::addon_root(strv(&addon,"url"))?;
-                    url.path_segments_mut().map_err(|_|"Invalid add-on URL")?.pop_if_empty().push("stream").push(kind).push(&format!("{resource_id}.json"));
-                    let response = self.requests.json(self.client.get(url).timeout(timeout),super::requests::Lane::Search,60_000).await.map_err(|e|e.to_string())?;
-                    let streams = response["streams"].as_array().ok_or("Add-on returned no valid streams array")?;
-                    diagnostic["received"] = json!(streams.len());
-                    let mut found = Vec::new();
-                    let mut rejected = std::collections::BTreeMap::<String, usize>::new();
-                    for raw in streams.iter().take(200) {
-                        if !raw.is_object() {
-                            *rejected.entry("invalid source metadata".into()).or_default() += 1;
-                            continue;
-                        }
-                        let mut raw=raw.clone(); raw["addonId"]=addon["id"].clone(); raw["addonName"]=addon["name"].clone();
-                        let parsed = serde_json::from_value::<harbor_core::Stream>(raw.clone()).map(harbor_core::parser::parse_stream);
-                        let (parsed, reason) = match parsed {
-                            Ok(parsed) => {
-                                let parsed_json=serde_json::to_value(&parsed).map_err(|e|e.to_string())?;
-                                let height=resolution_height(strv(&parsed_json,"resolution"));
-                                let direct=parsed.stream.url.as_ref().is_some_and(|u| http_url(u).is_ok_and(|v| !["m3u8","mpd"].iter().any(|ext|v.path().to_lowercase().ends_with(ext))));
-                                let hash=parsed.stream.info_hash.as_deref().unwrap_or("");
-                                let reason = if parsed.scam_score > 50 { Some("suspicious source") }
-                                    else if height < resolution_height(quality) { Some("quality below preference") }
-                                    else if !language.is_empty() && language != "Any language" && !parsed.audio_languages.iter().any(|v|super::bridge::matching::language_code(v)==super::bridge::matching::language_code(language)) { Some("audio language not identified") }
-                                    else if !parsed.season_pack && parsed.size.is_some_and(|n| n as f64 > number(&p,"maxSize",40.0)*1e9) { Some("size exceeds limit") }
-                                    else if season.is_some() && parsed.season.is_some_and(|s|Some(s)!=season) { Some("different season") }
-                                    else if episode.is_some() && super::bridge::matching::episode_numbers(strv(&raw,"title")).map(|(_,es)|!es.contains(&episode.unwrap_or_default())).unwrap_or_else(||parsed.episode.is_some_and(|e|Some(e)!=episode)) { Some("different episode") }
-                                    else if !direct && !(hash.len()==40 && hash.chars().all(|c|c.is_ascii_hexdigit())) { Some("unsupported download format") }
-                                    else { None };
-                                (Some((parsed,height,direct)), reason)
-                            }
-                            Err(_) => (None,Some("invalid source metadata")),
-                        };
-                        if let Some(reason) = reason { *rejected.entry(reason.into()).or_default() += 1; continue; }
-                        let (parsed,height,direct)=parsed.ok_or("Source parsing failed")?;
-                        let sid=uuid::Uuid::new_v4().to_string();
-                        let quality=if height==2160{"4K".to_string()}else if height>0{format!("{height}p")}else{"Unknown quality".to_string()};
-                        let label=format!("{} · {}",quality,if parsed.audio_languages.is_empty(){"Unknown audio".into()}else{parsed.audio_languages.join(", ")});
-                        let display=json!({"id":sid,"name":format!("{} · {}",quality,name),"quality":label,
-                            "size":parsed.size.map(|n|n as f64/1e9),"cached":direct,"availability":if direct{"Direct link found · file not verified"}else{"Cache not checked"},
-                            "verification":"unverified","height":height,"pack":parsed.season_pack,"mediaId":id,"season":season,"episode":episode});
-                        self.put("source",&sid,&json!({"raw":raw,"display":display,"at":now(),"mediaId":id,"kind":kind,"season":season,"episode":episode}))?;
-                        found.push(display);
-                    }
-                    if streams.len()>200 { rejected.insert("above search limit".into(), streams.len()-200); }
-                    diagnostic["accepted"]=json!(found.len()); diagnostic["rejected"]=json!(rejected);
-                    diagnostic["message"]=json!(format!("{} returned · {} passed source filters",streams.len(),found.len()));
-                    Ok::<Vec<Value>,String>(found)
-                }.await;
-                match result {
-                    Ok(items) => (items, diagnostic),
-                    Err(error) => {diagnostic["status"]=json!("failed");diagnostic["message"]=json!(error);(Vec::new(),diagnostic)}
-                }
+        self.search_releases(id, kind, season, episode, quality, language, false)
+            .await
+    }
+    /// `lenient` keeps releases that miss the asked quality, audio or size and marks them,
+    /// so a person choosing by hand sees everything; without it they are counted and dropped.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn search_releases(
+        &self,
+        id: &str,
+        kind: &str,
+        season: Option<i32>,
+        episode: Option<i32>,
+        quality: &str,
+        language: &str,
+        lenient: bool,
+    ) -> Result<Value, String> {
+        self.search_live(id, kind, season, episode, quality, language, lenient, None)
+            .await
+    }
+    /// Remembers how each origin the user set up answered, so Settings can show which ones work.
+    pub(super) fn note_source_health(&self, providers: &[Value]) -> Result<(), String> {
+        for provider in providers {
+            let id = strv(provider, "id");
+            if id.is_empty()
+                || strv(provider, "status") == "skipped"
+                || strv(provider, "kind") == super::deadeye::LIBRARY
+            {
+                continue;
             }
-        })).buffered(3).collect::<Vec<_>>();
-        let (responses, native) = tokio::join!(
-            addon_requests,
-            self.indexer_sources(id, kind, season, episode, quality, language)
-        );
-        let (mut found, indexer_diagnostics) = native?;
-        let mut providers = Vec::new();
-        for (items, diagnostic) in responses {
-            self.log(
-                if strv(&diagnostic, "status") == "failed" {
-                    "error"
-                } else {
-                    "info"
-                },
-                "sources",
-                &format!(
-                    "{}: {}",
-                    strv(&diagnostic, "name"),
-                    strv(&diagnostic, "message")
-                ),
-                Some(&request_id),
+            let old = self.get("source-health", id)?.unwrap_or(Value::Null);
+            let failed = strv(provider, "status") == "failed";
+            self.put(
+                "source-health",
+                id,
+                &json!({
+                    "lastSearchAt": now(),
+                    "lastOkAt": if failed { old["lastOkAt"].clone() } else { json!(now()) },
+                    "lastError": if failed { provider["message"].clone() } else { Value::Null },
+                    "received": provider["received"],
+                    "accepted": provider["accepted"],
+                    "failures": if failed { old["failures"].as_u64().unwrap_or(0) + 1 } else { 0 },
+                }),
             )?;
-            if let Some(rejected) = diagnostic["rejected"].as_object() {
-                for (reason, count) in rejected {
-                    self.log(
-                        "info",
-                        "sources",
-                        &format!("Rejected {count}: {reason}"),
-                        Some(&request_id),
-                    )?;
-                }
-            }
-            found.extend(items);
-            providers.push(diagnostic);
         }
-        for diagnostic in indexer_diagnostics {
-            self.log(
-                if strv(&diagnostic, "status") == "failed" {
-                    "error"
-                } else {
-                    "info"
-                },
-                "sources",
-                &format!(
-                    "{}: {}",
-                    strv(&diagnostic, "name"),
-                    strv(&diagnostic, "message")
-                ),
-                Some(&request_id),
-            )?;
-            for (reason, count) in diagnostic["rejected"].as_object().into_iter().flatten() {
-                self.log(
-                    "info",
-                    "sources",
-                    &format!("Rejected {count}: {reason}"),
-                    Some(&request_id),
-                )?;
-            }
-            providers.push(diagnostic);
-        }
-        let mut warnings = Vec::<String>::new();
-        let mut hashes = Vec::new();
-        for item in &found {
-            if let Some(source) = self.get("source", strv(item, "id"))? {
-                let hash = strv(&source["raw"], "infoHash");
-                if !hash.is_empty() {
-                    hashes.push(hash.to_ascii_lowercase());
-                }
-            }
-        }
-        hashes.sort();
-        hashes.dedup();
-        let binding = self.binding()?;
-        let connected = self.provider_connected(&binding);
-        let mut checked = std::collections::HashSet::new();
-        let mut cached = HashMap::<String, Value>::new();
-        if !hashes.is_empty() && binding.provider == "torbox" {
-            let key = if connected {
-                self.key()
-            } else {
-                Err("Connect TorBox in Settings to prepare torrent sources".into())
-            };
-            match key {
-                Ok(key) => {
-                    for batch in hashes.chunks(50) {
-                        let mut query: Vec<(&str, String)> =
-                            batch.iter().map(|h| ("hash", h.clone())).collect();
-                        query.push(("format", "object".into()));
-                        query.push(("list_files", "true".into()));
-                        match self
-                            .torbox(
-                                self.client
-                                    .get(format!("{}/torrents/checkcached", self.torbox_base()))
-                                    .bearer_auth(&key)
-                                    .query(&query)
-                                    .timeout(timeout),
-                            )
-                            .await
-                        {
-                            Ok(data) => {
-                                for hash in batch {
-                                    checked.insert(hash.clone());
-                                    if let Some(value) = cached_record(&data, hash) {
-                                        cached.insert(hash.clone(), value.clone());
-                                    }
-                                }
-                            }
-                            Err(error) => {
-                                warnings.push(format!("TorBox cache check failed: {error}"))
-                            }
-                        }
-                    }
-                }
-                Err(error) => warnings.push(error),
-            }
-        }
-        for item in &mut found {
-            let mut source = self
-                .get("source", strv(item, "id"))?
-                .ok_or("Source disappeared")?;
-            let hash = strv(&source["raw"], "infoHash").to_ascii_lowercase();
-            if !hash.is_empty() {
-                if source["files"].as_array().is_none_or(|f| f.is_empty()) {
-                    if let Some(saved) = self.get("torrent-files", &hash)? {
-                        source["files"] = saved["files"].clone();
-                    }
-                }
-                item["cached"] = json!(cached.contains_key(&hash));
-                item["availability"] = json!(if !connected {
-                    format!("Connect {} to prepare this source", binding.label())
-                } else if cached.contains_key(&hash) {
-                    "Cached on TorBox · files not verified".to_string()
-                } else if checked.contains(&hash) {
-                    "Uncached · preparation required".to_string()
-                } else if binding.provider == "realdebrid" {
-                    "Real-Debrid availability is checked after submission".to_string()
-                } else {
-                    "Cache check failed · availability unknown".to_string()
-                });
-                if !connected {
-                    item["blocked"] = json!(true);
-                }
-                if let Some(record) = cached.get(&hash) {
-                    if record["files"].as_array().is_some_and(|f| !f.is_empty()) {
-                        source["files"] = record["files"].clone();
-                    }
-                    self.put(
-                        "torrent-files",
-                        &hash,
-                        &json!({"at":now(),"files":record["files"]}),
-                    )?;
-                    if !(kind == "series" && episode.is_none()) {
-                        apply_cached_files(
-                            item,
-                            record,
-                            season,
-                            episode,
-                            number(&p, "maxSize", 40.0),
-                        );
-                    }
-                }
-            }
-            source["display"] = item.clone();
-            self.put("source", strv(item, "id"), &source)?;
-        }
-        if strv(&p, "sourcePreference") == "Cached only" {
-            let before = found.len();
-            found.retain(|v| flag(v, "cached"));
-            if before > found.len() {
-                warnings.push(format!(
-                    "{} sources excluded by Cached only preference",
-                    before - found.len()
-                ));
-            }
-        }
-        found.sort_by_key(|v| {
+        Ok(())
+    }
+    /// Every origin the user has set up, with how its last search went.
+    pub(super) fn source_health(&self) -> Result<Vec<Value>, String> {
+        let prefs = self.prefs()?;
+        let addons = prefs["addons"].as_array().into_iter().flatten().map(|a| {
             (
-                flag(v, "blocked"),
-                if strv(&p, "sourcePreference") == "Best quality" {
-                    0
-                } else {
-                    !flag(v, "cached") as i64
-                },
-                -v["height"].as_i64().unwrap_or(0),
+                strv(a, "id").to_string(),
+                public_addon_name(strv(a, "name")),
+                "addon",
             )
         });
-        for warning in &warnings {
-            self.log("warning", "sources", warning, Some(&request_id))?;
-        }
-        let capable = providers
-            .iter()
-            .filter(|v| strv(v, "status") == "searched")
-            .count();
-        let failed = providers
-            .iter()
-            .filter(|v| strv(v, "status") == "failed")
-            .count();
-        let usable = found.iter().filter(|v| !flag(v, "blocked")).count();
-        let (state, summary) = if capable == 0 && failed == 0 {
-            ("missing_provider","No download-source indexer or add-on is configured for this title. Cinemeta supplies titles and episodes; connect a native Torznab indexer or a Stremio source add-on.".into())
-        } else if usable == 0 && failed > 0 {
-            (
-                "error",
-                "Source lookup failed. Open search details for the provider error, then retry."
-                    .into(),
-            )
-        } else if usable == 0 {
-            (
-                "empty",
-                "No usable download source found. Review filters and provider results below."
-                    .into(),
-            )
-        } else {
-            ("matches",format!("{usable} candidate sources found. File matching and download completion are separate checks."))
-        };
-        self.log(
-            if usable == 0 { "warning" } else { "info" },
-            "sources",
-            &summary,
-            Some(&request_id),
-        )?;
-        Ok(
-            json!({"requestId":request_id,"startedAt":started,"finishedAt":now(),"state":state,"summary":summary,"sources":found,"providers":providers,"warnings":warnings}),
-        )
+        let indexers = self.list("indexer")?;
+        let indexers = indexers.iter().map(|i| {
+            let kind = if strv(i, "kind") == "knaben" {
+                "public"
+            } else {
+                "indexer"
+            };
+            (strv(i, "id").to_string(), strv(i, "name").to_string(), kind)
+        });
+        addons
+            .chain(indexers)
+            .map(|(id, name, kind)| {
+                let health = self.get("source-health", &id)?.unwrap_or(Value::Null);
+                Ok(json!({
+                    "id": id, "name": name, "kind": kind,
+                    "lastSearchAt": health["lastSearchAt"],
+                    "lastOkAt": health["lastOkAt"],
+                    "lastError": health["lastError"],
+                    "received": health["received"].as_u64().unwrap_or(0),
+                    "accepted": health["accepted"].as_u64().unwrap_or(0),
+                    "failures": health["failures"].as_u64().unwrap_or(0),
+                }))
+            })
+            .collect()
     }
     pub(super) fn enqueue_source(
         &self,
@@ -485,13 +243,13 @@ impl Runtime {
         )
     }
 }
-fn public_addon_name(name: &str) -> String {
+pub(super) fn public_addon_name(name: &str) -> String {
     if name.contains("://") {
         return "Source add-on".into();
     }
     name.chars().filter(|c| !c.is_control()).take(80).collect()
 }
-fn cached_record<'a>(data: &'a Value, hash: &str) -> Option<&'a Value> {
+pub(super) fn cached_record<'a>(data: &'a Value, hash: &str) -> Option<&'a Value> {
     data.as_object()
         .and_then(|m| {
             m.iter()
@@ -505,7 +263,7 @@ fn cached_record<'a>(data: &'a Value, hash: &str) -> Option<&'a Value> {
         })
         .filter(|v| !v.is_null() && **v != json!(false))
 }
-fn apply_cached_files(
+pub(super) fn apply_cached_files(
     item: &mut Value,
     record: &Value,
     season: Option<i32>,
@@ -548,20 +306,7 @@ fn apply_cached_files(
     }
 }
 
-pub(super) fn resolution_height(value: &str) -> i64 {
-    let v = value.to_lowercase();
-    if v.contains("2160") || v.contains("4k") {
-        2160
-    } else if v.contains("1080") {
-        1080
-    } else if v.contains("720") {
-        720
-    } else if v.contains("480") {
-        480
-    } else {
-        0
-    }
-}
+pub(super) use deadeye::resolution_height;
 
 pub(crate) async fn resolve_job(
     app: &AppHandle,
