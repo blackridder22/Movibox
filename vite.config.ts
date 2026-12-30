@@ -38,6 +38,10 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __IS_BETA_BUILD__: JSON.stringify(process.env.HARBOR_CHANNEL !== "stable"),
+    // Tauri names the platform it is building for; a phone package leaves the legacy client out.
+    __PHONE_BUILD__: JSON.stringify(
+      ["android", "ios"].includes(process.env.TAURI_ENV_PLATFORM ?? ""),
+    ),
   },
   server: {
     port: 1420,
