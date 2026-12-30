@@ -1,160 +1,231 @@
+import "./setup.css";
+import { useEffect, useRef, useState } from "react";
 import { native } from "./backend";
-import { Presence } from "./motion";
-import { useState } from "react";
-import { Check, ChevronRight } from "lucide-react";
-import { ProviderConnect, AddSource } from "./settings";
-import { navigate } from "./routing";
-import { preference, useDemo } from "./store";
-import { ActionGroup, Banner, Button, Confirm, Field, FolderChoice } from "./ui";
 import { BrandMark } from "./brand";
+import { Keyboard, Monitor, Zap } from "./icons";
+import { Presence } from "./motion";
+import { providers } from "./provider-connection";
+import { navigate } from "./routing";
+import { EnterAction } from "./setup-action";
+import { providerConnected, ProviderStep, type VerifiedKeys } from "./setup-provider";
+import { SourceStep, useDownloadSources } from "./setup-sources";
+import { PosterWall } from "./setup-wall";
+import { preference, useSlice } from "./store";
+import { Banner, Button, Confirm, Field, FolderChoice } from "./ui";
+
+const steps = [
+  {
+    name: "Provider",
+    title: "Connect your debrid provider",
+    about: "MoviBox uses it to prepare sources and to fetch the files.",
+  },
+  {
+    name: "Sources",
+    title: "Add a source to search",
+    about:
+      "Your debrid account downloads, but it does not search. Deadeye, the search engine built into MoviBox, finds releases through the sources you add: a stream add-on, or Prowlarr or Jackett.",
+  },
+  {
+    name: "Storage",
+    title: "Choose your download folder",
+    about: "Choose where MoviBox should save your files.",
+  },
+  {
+    name: "Ready",
+    title: "You're ready",
+    about: "Find a title, download it, or let a monitoring rule watch for it.",
+  },
+];
+
 export function Brand() {
   return (
     <div className="brand">
-      <BrandMark />
-      <span>Movie Box</span>
+      <span className="brand-tile">
+        <BrandMark />
+      </span>
+      <span>MoviBox</span>
     </div>
   );
 }
+
+function Pitch() {
+  return (
+    <aside className="launch-pitch enter">
+      <Brand />
+      <h1>
+        Pick a title.
+        <br />
+        It's already downloading.
+      </h1>
+      <p>
+        Deadeye is the search engine built into MoviBox. It asks the sources you add for a title,
+        checks which releases are ready on your debrid account and tags the best one “Deadeye pick”.
+        MoviBox then saves the files to your own folder.
+      </p>
+      <ul>
+        <li>
+          <Zap size={17} />
+          Deadeye searches all your sources at once, ready releases first
+        </li>
+        <li>
+          <Monitor size={17} />
+          Monitors that grab new episodes
+        </li>
+        <li>
+          <Keyboard size={17} />
+          Keyboard shortcuts you can change
+        </li>
+      </ul>
+    </aside>
+  );
+}
+
+function StepBar({ step }: { step: number }) {
+  return (
+    <ol className="launch-steps">
+      {steps.map(({ name }, i) => (
+        <li
+          key={name}
+          className={i === step ? "current" : i < step ? "done" : ""}
+          aria-current={i === step ? "step" : undefined}
+        >
+          {name}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function Setup() {
-  const { preferences: p } = useDemo();
+  const p = useSlice("preferences");
   const [step, setStep] = useState(0);
   const [skip, setSkip] = useState(false);
-  const titles = ["Connect provider", "Connect sources", "Choose storage", "Ready to go"];
-  const secondaryActions = (
+  const [verified, setVerified] = useState<VerifiedKeys>({});
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    heading.current?.focus();
+  }, [step]);
+  const connected = providers.filter((item) => providerConnected(p, item.id));
+  const sources = useDownloadSources();
+  const actions = (
     <>
       {step > 0 && (
-        <Button variant="ghost" onClick={() => setStep((s) => s - 1)}>
+        <Button
+          variant="ghost"
+          className="button-lg launch-back"
+          onClick={() => setStep((s) => s - 1)}
+        >
           Back
         </Button>
       )}
-      <Button variant="ghost" onClick={() => setSkip(true)}>
-        Set up later
+      <Button variant="ghost" className="button-lg" onClick={() => setSkip(true)}>
+        Skip for now
       </Button>
     </>
   );
   return (
-    <div className="setup">
-      <aside className="setup-sidebar">
-        <Brand />
-        <h2 className="setup-headline">
-          Your next download,
-          <br />
-          already taken care of.
-        </h2>
-        <div className="setup-steps">
-          {titles.map((title, i) => (
-            <div key={title} className={`setup-step ${step === i ? "current" : ""}`}>
-              <span>{step > i ? <Check size={14} /> : i + 1}</span>
-              <strong>{title}</strong>
+    <div className="launch">
+      <PosterWall />
+      <div className="launch-scroll">
+        <div className="launch-stage">
+          <Pitch />
+          <main className="launch-card">
+            <div className="launch-top">
+              <strong>Set up MoviBox</strong>
+              {!native && <span className="tag tag-warning">DEMO SETUP</span>}
+              <span className="launch-count">Step {step + 1} of 4</span>
             </div>
-          ))}
+            <StepBar step={step} />
+            <div className="launch-body swap" key={step}>
+              <h2 ref={heading} tabIndex={-1}>
+                {steps[step]!.title}
+              </h2>
+              <p className="launch-about">{steps[step]!.about}</p>
+              {step === 0 ? (
+                <ProviderStep
+                  verified={verified}
+                  onVerified={(id, plan) => setVerified((all) => ({ ...all, [id]: { plan } }))}
+                  onNext={() => setStep(1)}
+                  paused={skip}
+                  actions={actions}
+                />
+              ) : step === 1 ? (
+                <SourceStep onNext={() => setStep(2)} paused={skip} actions={actions} />
+              ) : step === 2 ? (
+                <>
+                  <Field label="Download folder">
+                    <FolderChoice value={p.folder} onChange={(v) => preference("folder", v)} />
+                  </Field>
+                  <Banner title="Choose a folder you control">
+                    {native
+                      ? "Downloads are saved in this folder. You can change it later in Storage settings."
+                      : "This preview only saves the folder label."}
+                  </Banner>
+                  <div className="launch-foot">
+                    {actions}
+                    <EnterAction paused={skip} onAction={() => setStep(3)}>
+                      Continue
+                    </EnterAction>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <dl className="launch-summary">
+                    <div>
+                      <dt>Provider</dt>
+                      <dd>
+                        {connected.length
+                          ? `${connected.map((item) => item.name).join(" and ")} connected`
+                          : "Not connected"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Sources</dt>
+                      <dd>
+                        {sources.length
+                          ? sources.join(", ")
+                          : "None yet. Searches find nothing until you add one."}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Download folder</dt>
+                      <dd>{p.folder}</dd>
+                    </div>
+                  </dl>
+                  <Banner title={native ? "Your workspace is ready" : "Your preview is ready"}>
+                    {native
+                      ? sources.length
+                        ? "Search for a title, choose a source, or create a monitoring rule."
+                        : "You can browse now. To download, add a source in Settings → Sources & add-ons."
+                      : "No live service was activated."}
+                  </Banner>
+                  <div className="launch-foot">
+                    {actions}
+                    <EnterAction
+                      paused={skip}
+                      onAction={() => {
+                        preference("setupComplete", true);
+                        navigate("discover");
+                      }}
+                    >
+                      Start discovering
+                    </EnterAction>
+                  </div>
+                </>
+              )}
+            </div>
+          </main>
         </div>
-        <small className="setup-ownership">
-          Movie Box downloads to your device.
-          <br />
-          Your files stay under your control.
-        </small>
-      </aside>
-      <main className="setup-main">
-        <div className="setup-content" key={step}>
-          <small>
-            STEP {step + 1} OF 4{!native && " · DEMO SETUP"}
-          </small>
-          <h1>
-            {
-              [
-                "Connect TorBox",
-                "Connect a source add-on",
-                "Choose your download folder",
-                "You're ready",
-              ][step]
-            }
-          </h1>
-          <p>
-            {
-              [
-                "Connect your account to prepare sources and download files.",
-                "Add catalogs and source providers for movies and series.",
-                "Choose where Movie Box should save your files.",
-                "Find a title, download it, or let a monitoring rule watch for it.",
-              ][step]
-            }
-          </p>
-          {step === 0 ? (
-            <ProviderConnect onDone={() => setStep(1)} secondaryActions={secondaryActions} />
-          ) : step === 1 ? (
-            <>
-              <AddSource onDone={() => setStep(2)} secondaryActions={secondaryActions} />
-              <ActionGroup>
-                <Button variant="ghost" onClick={() => setStep(2)}>
-                  {native ? "Continue with installed sources" : "Use existing demo sources"}
-                </Button>
-              </ActionGroup>
-            </>
-          ) : step === 2 ? (
-            <>
-              <Field label="Download folder">
-                <FolderChoice value={p.folder} onChange={(v) => preference("folder", v)} />
-              </Field>
-              <Banner title="Choose a folder you control">
-                {native
-                  ? "Downloads are saved in this folder. You can change it later in Storage settings."
-                  : "This preview only saves the folder label."}
-              </Banner>
-              <ActionGroup>
-                {secondaryActions}
-                <Button variant="primary" onClick={() => setStep(3)}>
-                  Continue
-                  <ChevronRight size={15} />
-                </Button>
-              </ActionGroup>
-            </>
-          ) : (
-            <>
-              <dl className="health-list">
-                <div>
-                  <dt>Provider</dt>
-                  <dd>{p.provider ? "TorBox connected" : "Not connected"}</dd>
-                </div>
-                <div>
-                  <dt>Sources</dt>
-                  <dd>
-                    {p.addons.length} {native ? "installed" : "demo"} sources
-                  </dd>
-                </div>
-                <div>
-                  <dt>Download folder</dt>
-                  <dd>{p.folder}</dd>
-                </div>
-              </dl>
-              <Banner title={native ? "Your workspace is ready" : "Your preview is ready"}>
-                {native
-                  ? "Search for a title, choose a source, or create a monitoring rule."
-                  : "No live service was activated."}
-              </Banner>
-              <ActionGroup>
-                {secondaryActions}
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    preference("setupComplete", true);
-                    navigate("discover");
-                  }}
-                >
-                  Start discovering
-                  <ChevronRight size={15} />
-                </Button>
-              </ActionGroup>
-            </>
-          )}
-        </div>
-      </main>
+      </div>
       <Presence>
         {skip && (
           <Confirm
             key="Confirm"
             title="Continue in browse-only mode?"
-            description="You can explore the catalog now and return to setup from Settings. A provider and destination are required for real downloads."
+            description="You can browse titles now and finish setup later in Settings. To download, MoviBox needs your debrid account, at least one source to search, and a download folder."
             danger={false}
             confirm="Continue browsing"
             onClose={() => setSkip(false)}

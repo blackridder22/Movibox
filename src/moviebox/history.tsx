@@ -1,62 +1,162 @@
 import { Fragment, useState } from "react";
-import { ExternalLink, FolderOpen, Trash2 } from "lucide-react";
 import { native } from "./backend";
-import { mediaById } from "./model";
+import {
+  durationLabel,
+  finishedLabel,
+  groupByDay,
+  inRange,
+  ranges,
+  speeds,
+  statusLabel,
+  timeLabel,
+  type Range,
+} from "./history-entries";
+import { HistoryInspector } from "./history-inspector";
+import { Check, Warning, X } from "./icons";
 import { Presence } from "./motion";
 import { navigate } from "./routing";
-import { demoHandoff, notify, runBackend, updateDemo, useDemo } from "./store";
+import { GroupLabel, ListRow, RowActions, RowMain, Spark, StageBar, Stat, Stats } from "./stage";
+import { demoHandoff, notify, runBackend, updateDemo, useSlice } from "./store";
 import {
   Actions,
-  ActionGroup,
-  Banner,
   Button,
   CheckBox,
+  Choice,
   Confirm,
   Drawer,
   Empty,
-  Header,
   Tabs,
+  type MenuAction,
 } from "./ui";
 import type { DownloadHistoryEntry } from "./types";
+import "./history.css";
 
-const statusLabel = {
-  completed: "Completed",
-  failed: "Failed",
-  canceled: "Canceled",
+const outcomes = {
+  completed: { word: "Finished", icon: <Check size={13} /> },
+  failed: { word: "Failed", icon: <Warning size={13} /> },
+  canceled: { word: "Canceled", icon: <X size={13} /> },
 } as const;
 
-function finishedLabel(value: number) {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(value);
+const filters: {
+  value: string;
+  label: string;
+  matches: (entry: DownloadHistoryEntry) => boolean;
+}[] = [
+  { value: "all", label: "All", matches: () => true },
+  { value: "completed", label: "Completed", matches: (entry) => entry.status === "completed" },
+  { value: "monitoring", label: "Monitors", matches: (entry) => entry.trigger === "monitoring" },
+  { value: "failed", label: "Failed", matches: (entry) => entry.status === "failed" },
+  { value: "canceled", label: "Canceled", matches: (entry) => entry.status === "canceled" },
+];
+
+const sparkReadings = 3;
+
+function HistoryStats({
+  entries,
+  all,
+}: {
+  entries: DownloadHistoryEntry[];
+  all: DownloadHistoryEntry[];
+}) {
+  const week = all.filter((entry) => entry.status === "completed" && inRange(entry, "Last 7 days"));
+  const size = week.reduce((sum, entry) => sum + entry.size, 0);
+  const speed = speeds(entries);
+  const failed = entries.filter((entry) => entry.status === "failed");
+  return (
+    <Stats>
+      <Stat
+        label="Downloaded this week"
+        value={`${Number(size.toFixed(1))} GB`}
+        unit={`· ${week.length} ${week.length === 1 ? "download" : "downloads"}`}
+      />
+      {speed.average > 0 && (
+        <Stat label="Average speed, waits included" value={speed.average.toFixed(1)} unit="MB/s">
+          {speed.each.length >= sparkReadings && <Spark values={speed.each.slice(-12)} />}
+        </Stat>
+      )}
+      <Stat
+        label="Failed"
+        value={failed.length}
+        unit={`of ${entries.length} ${entries.length === 1 ? "attempt" : "attempts"}`}
+      >
+        {failed[0] && (
+          <span className="tag tag-error" title={failed[0].label}>
+            <i className="dot error" />
+            <span>{failed[0].label}</span>
+          </span>
+        )}
+      </Stat>
+    </Stats>
+  );
 }
 
-function dayLabel(value: number) {
-  const date = new Date(value);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  const key = date.toDateString();
-  if (key === today.toDateString()) return "Today";
-  if (key === yesterday.toDateString()) return "Yesterday";
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "long" }).format(date);
+function EventLine({ entry }: { entry: DownloadHistoryEntry }) {
+  const duration = entry.status === "completed" ? durationLabel(entry) : "";
+  const about =
+    (entry.status === "failed" && entry.error) || entry.quality || "Source details unavailable";
+  return (
+    <>
+      <span className="event-outcome">{outcomes[entry.status].word}</span> <b>{entry.label}</b>
+      {` · ${about}`}
+      {duration && ` in ${duration}`}
+      {entry.attempt > 1 && ` · Attempt ${entry.attempt}`}
+      {entry.trigger === "monitoring" && " · added by a monitor"}
+    </>
+  );
 }
 
-function sourceLabel(entry: DownloadHistoryEntry) {
-  return entry.trigger === "monitoring" ? "Monitoring rule" : "Manual download";
+function EventRow({
+  entry,
+  open,
+  checked,
+  onCheck,
+  actions,
+}: {
+  entry: DownloadHistoryEntry;
+  open: boolean;
+  checked: boolean;
+  onCheck: (checked: boolean) => void;
+  actions: MenuAction[];
+}) {
+  return (
+    <ListRow className="event-row" selected={open}>
+      <time className="event-time" dateTime={new Date(entry.finishedAt).toISOString()}>
+        {timeLabel(entry.finishedAt)}
+      </time>
+      <span className={`event-icon ${entry.status}`}>
+        {outcomes[entry.status].icon}
+        <span className="list-row-select">
+          <CheckBox label={`Select ${entry.label}`} checked={checked} onChange={onCheck} />
+        </span>
+      </span>
+      <RowMain
+        title={<EventLine entry={entry} />}
+        label={`View details for ${entry.label}, ${statusLabel[entry.status].toLowerCase()} ${finishedLabel(entry.finishedAt)}`}
+        onOpen={() => navigate("history", entry.id)}
+      />
+      {!!entry.size && <span className="event-size">{entry.size} GB</span>}
+      <RowActions>
+        <Actions label={`Actions for ${entry.label}`} items={actions} />
+      </RowActions>
+    </ListRow>
+  );
 }
 
 export function HistoryPage({ detail }: { detail?: string }) {
-  const state = useDemo();
-  const [tab, setTab] = useState("all");
+  const allHistory = useSlice("history");
+  const rules = useSlice("rules");
+  const [chosenTab, setTab] = useState("all");
+  const [range, setRange] = useState<Range>("All time");
   const [selected, setSelected] = useState<string[]>([]);
   const [removeIds, setRemoveIds] = useState<string[] | null>(null);
   const [clear, setClear] = useState(false);
-  const history = [...state.history]
-    .filter((entry) => tab === "all" || entry.status === tab)
+  const recent = allHistory
+    .filter((entry) => inRange(entry, range))
     .sort((a, b) => b.finishedAt - a.finishedAt);
-  const entry = state.history.find((item) => item.id === detail);
+  const tabs = filters.filter(({ value, matches }) => value === "all" || allHistory.some(matches));
+  const filter = tabs.find(({ value }) => value === chosenTab) ?? filters[0]!;
+  const history = recent.filter(filter.matches);
+  const entry = allHistory.find((item) => item.id === detail);
   const selectedVisible = selected.filter((id) => history.some((item) => item.id === id));
 
   const remove = async (ids: string[]) => {
@@ -78,244 +178,125 @@ export function HistoryPage({ detail }: { detail?: string }) {
     else demoHandoff(action === "open" ? "Open downloaded file" : "Reveal downloaded file");
   };
 
+  const actionsFor = (item: DownloadHistoryEntry): MenuAction[] => [
+    { label: "View details", run: () => navigate("history", item.id) },
+    { label: "Open file", disabled: !item.fileExists, run: () => fileAction(item, "open") },
+    {
+      label: "Reveal in folder",
+      disabled: !item.fileExists,
+      run: () => fileAction(item, "reveal"),
+    },
+    { label: "Remove record", danger: true, run: () => setRemoveIds([item.id]) },
+  ];
+
   return (
     <>
       <section className="page history-page">
-        <Header
-          title="History"
-          subtitle="A record of completed, failed, and canceled download attempts."
-        >
-          {!!state.history.length && (
-            <Button variant="ghost" onClick={() => setClear(true)}>
-              <Trash2 size={15} /> Clear history
-            </Button>
-          )}
-        </Header>
-        <div className="toolbar">
-          <CheckBox
-            label="Select all visible history records"
-            checked={!!history.length && selectedVisible.length === history.length}
-            indeterminate={selectedVisible.length > 0 && selectedVisible.length !== history.length}
-            onChange={(checked) => setSelected(checked ? history.map((item) => item.id) : [])}
-          />
+        <StageBar title="History">
           <Tabs
-            value={tab}
+            segmented
+            value={filter.value}
             onChange={(value) => {
               setTab(value);
               setSelected([]);
             }}
-            items={[
-              { value: "all", label: `All · ${state.history.length}` },
-              ...(["completed", "failed", "canceled"] as const)
-                .filter((status) => state.history.some((item) => item.status === status))
-                .map((status) => ({
-                  value: status,
-                  label: `${statusLabel[status]} · ${state.history.filter((item) => item.status === status).length}`,
-                })),
-            ]}
+            items={tabs.map(({ value, label, matches }) => ({
+              value,
+              label,
+              count: value === "failed" ? recent.filter(matches).length : undefined,
+            }))}
           />
           <span className="spacer" />
-          {!!selectedVisible.length && (
+          {selectedVisible.length ? (
             <>
+              <CheckBox
+                label="Select all visible history records"
+                checked={selectedVisible.length === history.length}
+                indeterminate={selectedVisible.length !== history.length}
+                onChange={(checked) => setSelected(checked ? history.map((item) => item.id) : [])}
+              />
               <strong>{selectedVisible.length} selected</strong>
               <Button onClick={() => setRemoveIds(selectedVisible)}>Remove selected</Button>
               <Button variant="ghost" onClick={() => setSelected([])}>
                 Clear selection
               </Button>
             </>
+          ) : (
+            !!allHistory.length && (
+              <>
+                <Choice
+                  className="sort-choice"
+                  label="Time range"
+                  value={range}
+                  options={[...ranges]}
+                  onChange={(value) => {
+                    setRange(value as Range);
+                    setSelected([]);
+                  }}
+                />
+                <Actions
+                  label="History actions"
+                  items={[
+                    {
+                      label: "Select all visible",
+                      disabled: !history.length,
+                      run: () => setSelected(history.map((item) => item.id)),
+                    },
+                    { label: "Clear history", danger: true, run: () => setClear(true) },
+                  ]}
+                />
+              </>
+            )
           )}
-        </div>
+        </StageBar>
+        {!!allHistory.length && <HistoryStats entries={recent} all={allHistory} />}
         {!history.length ? (
           <Empty
-            title={state.history.length ? "No matching history" : "No download history yet"}
+            title={allHistory.length ? "No matching history" : "No download history yet"}
             description={
-              state.history.length
-                ? "Choose another result filter."
-                : "Completed, failed, and canceled attempts will appear here automatically."
+              !allHistory.length
+                ? "Completed, failed, and canceled attempts will appear here automatically."
+                : range === "All time"
+                  ? "Choose another result filter."
+                  : "Choose another result filter or a longer time range."
             }
           />
         ) : (
-          <table
-            className={`table queue-table history-table ${selected.length ? "selecting" : ""}`}
-          >
-            <thead>
-              <tr>
-                <th className="title-column">TITLE</th>
-                <th className="status-column">RESULT</th>
-                <th className="history-date-column">FINISHED</th>
-                <th className="size-column">SIZE</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((item, index) => {
-                const day = dayLabel(item.finishedAt);
-                const showDay = index === 0 || dayLabel(history[index - 1]!.finishedAt) !== day;
-                const media = mediaById(item.mediaId);
-                return (
-                  <Fragment key={item.id}>
-                    {showDay && (
-                      <tr className="history-day">
-                        <td colSpan={5}>{day}</td>
-                      </tr>
-                    )}
-                    <tr>
-                      <td>
-                        <div className="title-cell">
-                          <span className="table-select">
-                            <CheckBox
-                              label={`Select ${item.label}`}
-                              checked={selected.includes(item.id)}
-                              onChange={(checked) =>
-                                setSelected((current) =>
-                                  checked
-                                    ? [...new Set([...current, item.id])]
-                                    : current.filter((id) => id !== item.id),
-                                )
-                              }
-                            />
-                          </span>
-                          {media.poster && <img src={media.poster} alt="" />}
-                          <button
-                            className="row-title"
-                            onClick={() => navigate("history", item.id)}
-                          >
-                            {item.label}
-                            <p>
-                              {item.quality || "Source details unavailable"} · Attempt{" "}
-                              {item.attempt}
-                            </p>
-                          </button>
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className={
-                            item.status === "completed"
-                              ? "success"
-                              : item.status === "failed"
-                                ? "error"
-                                : "muted"
-                          }
-                        >
-                          {statusLabel[item.status]}
-                        </span>
-                        <p className="table-secondary">{sourceLabel(item)}</p>
-                      </td>
-                      <td className="muted history-finished">{finishedLabel(item.finishedAt)}</td>
-                      <td className="muted">{item.size ? `${item.size} GB` : "—"}</td>
-                      <td>
-                        <Actions
-                          label={`Actions for ${item.label}`}
-                          items={[
-                            { label: "View details", run: () => navigate("history", item.id) },
-                            {
-                              label: "Open file",
-                              disabled: !item.fileExists,
-                              run: () => fileAction(item, "open"),
-                            },
-                            {
-                              label: "Reveal in folder",
-                              disabled: !item.fileExists,
-                              run: () => fileAction(item, "reveal"),
-                            },
-                            {
-                              label: "Remove record",
-                              danger: true,
-                              run: () => setRemoveIds([item.id]),
-                            },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+          groupByDay(history).map((group) => (
+            <Fragment key={group.day}>
+              <GroupLabel>{group.day}</GroupLabel>
+              <div className={`row-list ${selectedVisible.length ? "selecting" : ""}`}>
+                {group.entries.map((item) => (
+                  <EventRow
+                    key={item.id}
+                    entry={item}
+                    open={item.id === detail}
+                    checked={selected.includes(item.id)}
+                    onCheck={(checked) =>
+                      setSelected((current) =>
+                        checked
+                          ? [...new Set([...current, item.id])]
+                          : current.filter((id) => id !== item.id),
+                      )
+                    }
+                    actions={actionsFor(item)}
+                  />
+                ))}
+              </div>
+            </Fragment>
+          ))
         )}
       </section>
       <Presence>
         {entry && (
-          <Drawer
-            key="HistoryDrawer"
-            inspector
-            title={entry.label}
-            description={`${statusLabel[entry.status]} · ${finishedLabel(entry.finishedAt)}`}
-            onClose={() => navigate("history")}
-          >
-            <div className="drawer-content">
-              {entry.status === "failed" && (
-                <Banner title="Download failed" tone="error">
-                  {entry.error || "The transfer ended before the file was completed."}
-                </Banner>
-              )}
-              {!entry.fileExists && entry.status === "completed" && (
-                <Banner title="File unavailable" tone="warning">
-                  The history record remains, but the downloaded file is no longer at its saved
-                  path.
-                </Banner>
-              )}
-              <ActionGroup align="start">
-                <Button disabled={!entry.fileExists} onClick={() => fileAction(entry, "open")}>
-                  <ExternalLink size={15} /> Open file
-                </Button>
-                <Button disabled={!entry.fileExists} onClick={() => fileAction(entry, "reveal")}>
-                  <FolderOpen size={15} /> Reveal
-                </Button>
-                {entry.ruleId && state.rules.some((rule) => rule.id === entry.ruleId) && (
-                  <Button onClick={() => navigate("monitoring", entry.ruleId)}>View rule</Button>
-                )}
-              </ActionGroup>
-              <dl className="detail-list">
-                <div>
-                  <dt>Result</dt>
-                  <dd>{statusLabel[entry.status]}</dd>
-                </div>
-                <div>
-                  <dt>Started</dt>
-                  <dd>{finishedLabel(entry.startedAt)}</dd>
-                </div>
-                <div>
-                  <dt>Finished</dt>
-                  <dd>{finishedLabel(entry.finishedAt)}</dd>
-                </div>
-                <div>
-                  <dt>Attempt</dt>
-                  <dd>{entry.attempt}</dd>
-                </div>
-                <div>
-                  <dt>Started by</dt>
-                  <dd>{sourceLabel(entry)}</dd>
-                </div>
-                <div>
-                  <dt>Provider</dt>
-                  <dd>{entry.provider || "Direct"}</dd>
-                </div>
-                <div>
-                  <dt>Save to</dt>
-                  <dd>{entry.destination}</dd>
-                </div>
-              </dl>
-              <h3>Activity</h3>
-              <div className="activity">
-                {entry.events.length ? (
-                  entry.events.map((event, index) => (
-                    <div key={`${index}-${event}`}>
-                      <span className="dot" />
-                      {event}
-                    </div>
-                  ))
-                ) : (
-                  <p className="muted">No detailed activity was retained for this attempt.</p>
-                )}
-              </div>
-              <Button variant="ghost" onClick={() => setRemoveIds([entry.id])}>
-                Remove this record
-              </Button>
-            </div>
+          <Drawer key="HistoryDrawer" bare title={entry.label} onClose={() => navigate("history")}>
+            <HistoryInspector
+              entry={entry}
+              hasRule={!!entry.ruleId && rules.some((rule) => rule.id === entry.ruleId)}
+              onFile={(action) => fileAction(entry, action)}
+              onRemove={() => setRemoveIds([entry.id])}
+              onClose={() => navigate("history")}
+            />
           </Drawer>
         )}
       </Presence>

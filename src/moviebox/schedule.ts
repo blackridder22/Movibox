@@ -125,3 +125,12 @@ export function describeSchedule(value: ScheduleValue): string {
 export function saveRuleSchedule(value: ScheduleValue, draft: ScheduleDraft): ScheduleValue {
   return value.scheduleMode === "manual" ? value : { ...value, ...serializeSchedule(draft) };
 }
+
+/** How often a monitor checks, to finish "MoviBox checks …": "every 6 hours", "every day at 09:00". */
+export function scheduleSentence(value: ScheduleValue): string {
+  if (value.scheduleMode === "manual") return "only when you press Check now";
+  const draft = createScheduleDraft(value);
+  if (draft.frequency === "Advanced (cron)") return "on its custom schedule";
+  const text = describeScheduleDraft(draft);
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}

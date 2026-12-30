@@ -1,0 +1,279 @@
+/* Find subtitles: what is saved for one video, what each source offers, and the choice. */
+.modal.wide:has(.subtitle-panel) {
+  width: 760px;
+}
+.subtitle-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+}
+.subtitle-panel-file {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.subtitle-panel-languages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.subtitle-panel-languages > .chip:disabled {
+  opacity: 0.55;
+}
+.subtitle-panel-languages > .chip.selected:disabled {
+  opacity: 1;
+}
+.subtitle-panel-languages > .button {
+  margin-left: auto;
+}
+.subtitle-panel-foot {
+  font-size: 12px;
+  line-height: 18px;
+}
+/* The outcome of the last action stays here until the next one. */
+.subtitle-note {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--label);
+  font-size: 13px;
+  line-height: 19px;
+}
+.subtitle-note.success {
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px var(--primary-line);
+  color: var(--text);
+}
+.subtitle-note.error {
+  background: color-mix(in srgb, var(--error) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 28%, transparent);
+  color: var(--text);
+}
+.subtitle-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 18px;
+  list-style: none;
+}
+.subtitle-language {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.subtitle-language > header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+.subtitle-language > header > h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+.subtitle-language > header > span {
+  font-size: 12.5px;
+}
+.subtitle-current {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.subtitle-current.saved {
+  box-shadow: inset 0 0 0 1px var(--primary-line);
+}
+.subtitle-current > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.subtitle-current strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+.subtitle-current small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+.subtitle-current .action-group {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.subtitle-current .action-group > .muted {
+  flex: 1 1 220px;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.subtitle-candidates {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--well) 50%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  list-style: none;
+}
+.subtitle-candidates > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 56px;
+  padding: 10px 12px;
+  box-shadow: inset 0 -1px 0 var(--hairline);
+}
+.subtitle-candidates > li:last-child {
+  box-shadow: none;
+}
+.subtitle-candidates > li.current {
+  background: var(--primary-soft);
+}
+.subtitle-candidate-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.subtitle-candidate-release {
+  color: var(--text);
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+.subtitle-candidate-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+.subtitle-candidates .button {
+  flex-shrink: 0;
+}
+/* The same choice for every video of a season. */
+.subtitle-bulk-languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* Subtitles of one video inside an inspector. */
+.subtitle-video {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.subtitle-video-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.subtitle-video-row.attention {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 28%, transparent);
+}
+.subtitle-video-row > strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+}
+.subtitle-video-row > span {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+/* The subtitle task list. */
+.subtitle-task-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.subtitle-task-group > header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.subtitle-task-group > header > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.subtitle-task-group > header h3 {
+  font-size: 13px;
+  line-height: 19px;
+}
+.subtitle-task-group > header p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+.subtitle-task {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.subtitle-task.attention {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 28%, transparent);
+}
+.subtitle-task-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.subtitle-task-head > strong {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.subtitle-task > p {
+  color: var(--label);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.subtitle-task > p.muted {
+  color: var(--muted);
+}
+.subtitle-task .action-group {
+  flex-wrap: wrap;
+}
+/* The account card in Settings. */
+.subtitle-account-state {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.subtitle-account-state > p {
+  line-height: 19px;
+}

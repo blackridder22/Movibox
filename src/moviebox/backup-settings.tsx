@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, FolderOpen, Upload } from "lucide-react";
+import { Download, FolderOpen, Upload } from "./icons";
 import { backend, native } from "./backend";
 import { notify, refreshBackend } from "./store";
 import { Presence } from "./motion";
@@ -62,7 +62,7 @@ export function BackupSettings() {
       )}
       <SettingRow
         title="Create a backup"
-        description="Save in Movie Box’s recovery folder. Copy it to another disk to protect against device failure."
+        description="Save in MoviBox’s recovery folder. Copy it to another disk to protect against device failure."
       >
         <Button
           disabled={!native || busy}
@@ -200,10 +200,10 @@ export function BackupSettings() {
                 void perform(async () => {
                   const { open } = await import("@tauri-apps/plugin-dialog");
                   const path = await open({
-                    title: "Choose Movie Box backup",
+                    title: "Choose MoviBox backup",
                     multiple: false,
                     directory: false,
-                    filters: [{ name: "Movie Box backup", extensions: ["movibox-backup"] }],
+                    filters: [{ name: "MoviBox backup", extensions: ["movibox-backup"] }],
                   });
                   if (typeof path === "string") setBackupPath(path);
                 })

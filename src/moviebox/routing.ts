@@ -1,10 +1,19 @@
 import { useSyncExternalStore } from "react";
 import type { Page } from "./types";
-export function navigate(page: Page, detail?: string, params?: Record<string, string | number>) {
+type Params = Record<string, string | number>;
+function hashFor(page: Page, detail?: string, params?: Params) {
   const query = params
     ? new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]))
     : null;
-  window.location.hash = `/${page}${detail ? `/${encodeURIComponent(detail)}` : ""}${query?.size ? `?${query}` : ""}`;
+  return `#/${page}${detail ? `/${encodeURIComponent(detail)}` : ""}${query?.size ? `?${query}` : ""}`;
+}
+export function navigate(page: Page, detail?: string, params?: Params) {
+  window.location.hash = hashFor(page, detail, params);
+}
+// Swaps the title in the current route without a history entry, so Back skips the old address.
+export function replaceDetail(page: Page, detail: string) {
+  const params = Object.fromEntries(new URLSearchParams(window.location.hash.split("?")[1] ?? ""));
+  window.location.replace(hashFor(page, detail, params));
 }
 const subscribe = (callback: () => void) => {
   window.addEventListener("hashchange", callback);

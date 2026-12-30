@@ -19,6 +19,11 @@ export type Media = {
   runtime: string;
   rating: number;
   poster: string;
+  backdrop?: string;
+  logo?: string;
+  director?: string;
+  cast?: string[];
+  trailer?: string;
   episodes: { title: string; season: number; episode: number; released: string }[];
 };
 export type JobStatus =
@@ -121,14 +126,43 @@ export type Rule = {
   window: string;
   destination: string;
   skipExisting: boolean;
+  /** Looks for a better copy, at `quality`, of files the library already has. */
+  upgrade?: boolean;
+  /** Upgrade rules only: also ask for this picture format. Without it only resolution counts. */
+  upgradePicture?: "hdr" | "dv";
+  /** Upgrade rules only: the engine moves the replaced file to the Trash by itself. */
+  trashReplaced?: boolean;
+  /** Upgrade rules only: set by a check while a better release is queued or downloading. */
+  upgradeFound?: boolean;
   future: boolean;
   season: number;
   status: "active" | "paused" | "error" | "complete";
   result: string;
   history: string[];
+  /** Series only: what the monitor downloads. A rule without it keeps the `future`/`season` meaning. */
+  scope?: "new" | "all" | "season";
+  /** Written by every check next to `result`: "found", "searching", "needs_provider", … */
+  resultCode?: string;
+  outcome?: RuleOutcome;
+  createdAt?: number;
+};
+/** What the last check of a monitor counted, and why nothing was taken or a download failed. */
+export type RuleOutcome = {
+  found: number;
+  downloading: number;
+  waiting: number;
+  failed: number;
+  watched: number;
+  owned: number;
+  nextAirAt: number | null;
+  /** Like "S02E05". */
+  nextEpisode: string | null;
+  reason: string | null;
 };
 export type LibraryEntry = {
   subtitles?: Job["subtitles"];
+  /** The monitor whose download produced this file. */
+  ruleId?: string;
   id: string;
   mediaId: string;
   quality: string;
@@ -137,6 +171,11 @@ export type LibraryEntry = {
   episodes: number[];
   season: number;
   path: string;
+  /** Files this one replaced that are still on disk. */
+  olderFiles?: Pick<
+    LibraryEntry,
+    "id" | "mediaId" | "quality" | "size" | "episodes" | "season" | "path"
+  >[];
 };
 export type RecentSearch = {
   id: string;
@@ -158,17 +197,30 @@ export type Preferences = {
   catalogProvider?: "addons" | "tmdb";
   catalogLanguage?: string;
   tmdbConnected?: boolean;
+  traktConnected?: boolean;
+  traktUser?: string;
+  traktSync?: boolean;
   defaultProvider?: "torbox" | "realdebrid";
   providerAccounts?: Record<string, { connected: boolean }>;
   subtitlesEnabled?: boolean;
   subtitleLanguage?: string;
   subtitleAddons?: boolean;
   subtitleExactOnly?: boolean;
+  subtitleHearingImpaired?: "avoid" | "allow" | "prefer";
   subtitlesAccount?: { connected: boolean; signedIn?: boolean };
   provider: boolean;
   sourcePreference: string;
   sourceTimeout: string;
-  addons: { id: string; name: string; url: string; enabled: boolean; capabilities?: string[] }[];
+  addons: {
+    id: string;
+    name: string;
+    /** The add-on's site only. The desktop app never sends the full link to the interface. */
+    url: string;
+    enabled: boolean;
+    capabilities?: string[];
+    /** Where a link with a key in it is kept; absent for a link without one. */
+    link?: "kept" | "settings" | "missing";
+  }[];
   folder: string;
   movieFolder: string;
   seriesFolder: string;
@@ -190,6 +242,7 @@ export type Preferences = {
   background: boolean;
   catchUp: boolean;
   sidebarCollapsed: boolean;
+  iconStyle?: string;
   theme: string;
   accent: string;
   density: string;
@@ -201,6 +254,7 @@ export type Preferences = {
   notifyComplete: boolean;
   notifyError: boolean;
   notifyMatch: boolean;
+  notifyStale: boolean;
   notifyTitles: boolean;
   notifySound: boolean;
   quietHours: string;
@@ -223,7 +277,19 @@ export type Preparation = {
   message: string;
   nextCheckAt: number;
 };
+/** One entry of the in-app notification list. */
+export type AppNotification = {
+  id: string;
+  at: number;
+  kind: "ready" | "failed" | "upgraded" | "attention" | "found" | "stale";
+  title: string;
+  body: string;
+  /** The download, library file or monitor it concerns. */
+  target: { page: "downloads" | "library" | "monitoring"; id: string };
+  read: boolean;
+};
 export type DemoState = {
+  notifications?: AppNotification[];
   subtitleTasks?: SubtitleTask[];
   searches?: SearchTask[];
   preparations?: Preparation[];
@@ -271,6 +337,8 @@ export type Bundle = {
       total: number;
       waiting: number;
       failed: number;
+      /** Videos for which the search ended without a subtitle. */
+      missing?: number;
     }[];
   };
   id: string;

@@ -1,0 +1,223 @@
+/* The stage narrows with the download pane beside it, not only with the window. */
+.series-page {
+  container: series / inline-size;
+}
+.series-page .title-hero {
+  min-height: 240px;
+  padding: 24px 28px;
+}
+/* The poster stands in only when there is no wide artwork behind the title. */
+.series-page .title-hero:not(:has(.from-poster)) > .title-hero-poster {
+  display: none;
+}
+.series-page .title-hero-copy {
+  gap: 10px;
+  max-width: 392px;
+}
+.series-page .title-hero-copy .title-mark img {
+  width: 240px;
+  height: 80px;
+}
+
+/* Season tabs and the pane's tabs use the small segmented size. */
+:is(.series-page .section-bar, .series-pane .inspector-body) > .segmented {
+  min-height: 30px;
+  border-radius: 10px;
+}
+:is(.series-page .section-bar, .series-pane .inspector-body) > .segmented button {
+  min-height: 24px;
+  padding: 2px 9px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.series-page .section-bar {
+  flex-wrap: wrap;
+}
+.series-page .section-bar > .segmented {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.series-page .section-bar > .choice {
+  width: 140px;
+  height: 32px;
+}
+.series-page .section-bar > .chip:disabled {
+  opacity: 0.5;
+}
+
+.episode-table {
+  border-radius: 12px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--well) 50%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.episode-table > * {
+  display: flex;
+  align-items: center;
+  box-shadow: inset 0 -1px 0 var(--hairline);
+  transition: background-color var(--motion-fast) ease;
+}
+.episode-table > :last-child {
+  box-shadow: none;
+}
+.episode-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--label);
+  font: inherit;
+  text-align: left;
+}
+.episode-table > :has(> button.episode-pick:hover) {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.episode-table > .checked {
+  background: var(--primary-soft);
+}
+.episode-table > .checked:has(> .episode-pick:hover) {
+  background: color-mix(in srgb, var(--primary-ink) 14%, transparent);
+}
+.episode-pick:focus-visible {
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+.episode-sources {
+  flex: none;
+  height: 28px;
+  margin-right: 12px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--label);
+  font-size: 12px;
+  font-weight: 550;
+}
+.episode-sources:hover {
+  background: var(--well);
+  color: var(--text);
+}
+.episode-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--subtle);
+  border-radius: 6px;
+  transition: background-color var(--motion-fast) ease;
+}
+[aria-checked="true"] > .episode-check {
+  border: 0;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.episode-check.done {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--muted);
+}
+.episode-code {
+  flex: none;
+  min-width: 26px;
+  color: var(--subtle);
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0;
+}
+.episode-table .episode-name {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.episode-table .episode-name > b {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.episode-table > .dim .episode-name > b {
+  color: var(--muted);
+}
+.episode-table .episode-name > em {
+  flex: none;
+  color: var(--subtle);
+  font-size: 12px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.episode-table-empty {
+  padding: 24px 14px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  text-align: center;
+}
+@container series (max-width: 620px) {
+  .episode-table .episode-name {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+}
+
+.series-pane .season-summary-title {
+  gap: 12px;
+}
+.series-pane .season-summary-title img {
+  width: 56px;
+  height: 84px;
+  border-radius: 8px;
+}
+.series-pane .season-summary-title h2 {
+  letter-spacing: -0.02em;
+}
+.series-pane .season-summary-title p {
+  margin-top: 3px;
+}
+.series-pane .inspector-body > .segmented {
+  align-self: flex-start;
+  margin-top: -4px;
+}
+.series-pane .inspector-body > .choice {
+  height: 34px;
+  margin-top: -4px;
+  font-size: 12.5px;
+}
+.series-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  box-shadow: inset 0 1px 0 var(--hairline);
+  color: var(--text);
+  font-weight: 600;
+}
+.series-total > span {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.series-total > .mono {
+  color: var(--primary-ink);
+}
+.season-summary.series-pane .folder-choice {
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+}
+.season-summary.series-pane .folder-choice > svg {
+  display: block;
+}

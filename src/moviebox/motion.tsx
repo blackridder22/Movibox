@@ -10,13 +10,13 @@ import {
   type RefObject,
 } from "react";
 import { AnimatePresence, type Transition } from "motion/react";
-import { useDemo } from "./store";
+import { useSlice } from "./store";
 import "./motion.css";
 
 const MotionContext = createContext({ instant: true, reduced: false });
 
 export function MotionProvider({ children }: { children: ReactNode }) {
-  const { preferences } = useDemo();
+  const preferences = useSlice("preferences");
   const [input, setInput] = useState("keyboard");
   const [systemReduced, setSystemReduced] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -81,34 +81,63 @@ export function Presence({ children }: { children: ReactNode }) {
   );
 }
 
-export function usePageMotion(ref: RefObject<HTMLElement | null>, route: string) {
-  const { instant } = useMotionPolicy();
-  const previous = useRef(route);
-  const animation = useRef<Animation | null>(null);
-  const animatedTarget = useRef<HTMLElement | null>(null);
-  useEffect(() => () => animation.current?.cancel(), []);
+export function usePageMotion(ref: RefObject<HTMLElement | null>, page: string, detail = "") {
+  const { instant, reduced } = useMotionPolicy();
+  const previous = useRef({ page, detail });
+  const animations = useRef<Animation[]>([]);
+  const fadedTarget = useRef<HTMLElement | null>(null);
+  useEffect(() => () => animations.current.forEach((animation) => animation.cancel()), []);
   useLayoutEffect(() => {
-    const changed = previous.current !== route;
-    previous.current = route;
+    const pageChanged = previous.current.page !== page;
+    const changed = pageChanged || previous.current.detail !== detail;
+    previous.current = { page, detail };
+    const cancel = () => {
+      animations.current.forEach((animation) => animation.cancel());
+      animations.current = [];
+    };
     if (instant) {
-      animation.current?.cancel();
+      cancel();
       return;
     }
-    if (!changed) return;
     const main = ref.current;
-    if (!main || main.querySelector(".drawer")) return;
-    const target = main.querySelector<HTMLElement>(".settings-content, .page");
-    if (!target) return;
-    const opacity =
-      animatedTarget.current === target && animation.current?.playState === "running"
-        ? getComputedStyle(target).opacity
-        : "0.35";
-    animation.current?.cancel();
-    animatedTarget.current = target;
+    if (!changed || !main) return;
     const css = getComputedStyle(document.documentElement);
-    animation.current = target.animate([{ opacity }, { opacity: 1 }], {
-      duration: parseFloat(css.getPropertyValue("--motion-fast")),
-      easing: css.getPropertyValue("--ease-out").trim(),
-    });
-  }, [ref, route, instant]);
+    const easing = css.getPropertyValue("--ease-out").trim();
+    if (pageChanged && !reduced) {
+      const stage = main.querySelector<HTMLElement>(".page");
+      if (!stage) return;
+      cancel();
+      fadedTarget.current = null;
+      const duration = parseFloat(css.getPropertyValue("--motion-slow"));
+      // Blocks that carry .enter already rise on mount; animating them here would run twice.
+      animations.current = Array.from(stage.children)
+        .filter((block) => !block.matches(".enter") && !block.querySelector(".enter"))
+        .map((block, index) =>
+          block.animate(
+            [
+              { opacity: 0, transform: "translateY(8px)" },
+              { opacity: 1, transform: "none" },
+            ],
+            { duration, delay: Math.min(index, 5) * 40, easing, fill: "backwards" },
+          ),
+        );
+      return;
+    }
+    if (main.querySelector(".drawer")) return;
+    const target =
+      main.querySelector<HTMLElement>(".settings-content") ??
+      main.querySelector<HTMLElement>(".page");
+    if (!target) return;
+    const running =
+      fadedTarget.current === target && animations.current[0]?.playState === "running";
+    const opacity = running ? getComputedStyle(target).opacity : "0.35";
+    cancel();
+    fadedTarget.current = target;
+    animations.current = [
+      target.animate([{ opacity }, { opacity: 1 }], {
+        duration: parseFloat(css.getPropertyValue("--motion-fast")),
+        easing,
+      }),
+    ];
+  }, [ref, page, detail, instant, reduced]);
 }

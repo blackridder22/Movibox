@@ -1,7 +1,24 @@
-import { viewSubtitleTasks } from "./subtitle-activity";
-import { useState } from "react";
-import { native } from "./backend";
-import { notify, runBackend, useDemo } from "./store";
+import "./subtitles.css";
+import { useMemo, useState } from "react";
+import { backend, native } from "./backend";
+import { Check, Subtitles } from "./icons";
+import { Presence } from "./motion";
+import { navigate } from "./routing";
+import { SectionHead } from "./stage";
+import { refreshBackend, useSlice } from "./store";
+import { SubtitleTaskCard, useSubtitleChoice, viewSubtitleTasks } from "./subtitle-activity";
+import { SubtitlePanel } from "./subtitle-panel";
+import {
+  languageCode,
+  languageName,
+  maxSubtitleLanguages,
+  startLanguages,
+  subtitleLanguageCodes,
+  subtitleLanguages,
+  subtitleSetup,
+  toggleLanguage,
+} from "./subtitle-search";
+import { selectSubtitleTasks, taskGroup, taskStateLabel } from "./subtitle-tasks";
 import {
   ActionGroup,
   Banner,
@@ -9,24 +26,16 @@ import {
   CheckBox,
   Choice,
   Field,
+  IconButton,
   Modal,
   SettingRow,
   Toggle,
 } from "./ui";
-import type { Bundle, Job, Rule } from "./types";
+import type { Bundle, Job, Rule, SubtitleTask } from "./types";
 
-export const subtitleLanguages = [
-  "English",
-  "French",
-  "Spanish",
-  "Portuguese",
-  "German",
-  "Italian",
-  "Japanese",
-  "Korean",
-];
-const codes = ["en", "fr", "es", "pt", "de", "it", "ja", "ko"];
-export const languageName = (code: string) => subtitleLanguages[codes.indexOf(code)] ?? code;
+export { languageName, subtitleLanguages };
+
+const noTasks: SubtitleTask[] = [];
 
 export function RuleSubtitles({
   rule,
@@ -35,12 +44,12 @@ export function RuleSubtitles({
   rule: Rule;
   change: (value: Partial<Rule>) => void;
 }) {
-  const { preferences } = useDemo();
+  const preferences = useSlice("preferences");
   return (
     <div className="stack">
       <Field
         label="Subtitles"
-        hint="Downloaded separately when the preferred full subtitle track is missing. Video downloads are never rejected."
+        hint="Looked for separately after each download, when the video does not already have them. A missing subtitle never holds a download back."
       >
         <Choice
           label="Rule subtitles"
@@ -57,16 +66,24 @@ export function RuleSubtitles({
               subtitleMode: v === "Off" ? "off" : v === "Custom languages" ? "custom" : "global",
               subtitleLanguages: rule.subtitleLanguages?.length
                 ? rule.subtitleLanguages
-                : ["French"],
+                : [preferences.subtitleLanguage ?? "English"],
             })
           }
         />
       </Field>
       {(!rule.subtitleMode || rule.subtitleMode === "global") && !preferences.subtitlesEnabled && (
-        <Banner title="Global subtitles are off">
-          Choose Custom languages for this rule, or enable subtitles in Settings.
+        <Banner title="Automatic subtitles are off in Settings">
+          Choose Custom languages for this rule, or turn on automatic subtitles in Settings.
         </Banner>
       )}
+      {(rule.subtitleMode === "custom" ||
+        (rule.subtitleMode !== "off" && !!preferences.subtitlesEnabled)) &&
+        !subtitleSetup(preferences).ready && (
+          <Banner title="No subtitle source is connected" tone="warning">
+            Until you connect OpenSubtitles or add a subtitle add-on in Settings, there is nowhere
+            to look for subtitles.
+          </Banner>
+        )}
       {rule.subtitleMode === "custom" && (
         <Field
           label="Find missing subtitles in"
@@ -80,7 +97,7 @@ export function RuleSubtitles({
                   checked={(rule.subtitleLanguages ?? []).includes(language)}
                   disabled={
                     !rule.subtitleLanguages?.includes(language) &&
-                    (rule.subtitleLanguages?.length ?? 0) >= 4
+                    (rule.subtitleLanguages?.length ?? 0) >= maxSubtitleLanguages
                   }
                   onChange={(checked) =>
                     change({
@@ -99,7 +116,7 @@ export function RuleSubtitles({
       {rule.subtitleMode !== "off" && (
         <SettingRow
           title="Also find missing subtitles for existing files"
-          description="Queue a subtitle check when you save and when this rule runs. Only this title and the selected seasons or episodes are included; videos are never downloaded again by this option."
+          description="Looks for subtitles when you save and when this rule runs. Only this title and the selected seasons or episodes are included; videos are never downloaded again by this option."
         >
           <Toggle
             label="Also find missing subtitles for existing files"
@@ -112,112 +129,246 @@ export function RuleSubtitles({
   );
 }
 
+/**
+ * The way into Find subtitles. One video opens the list of subtitles to choose from; a whole
+ * season starts a search for each of its videos.
+ */
 export function FindSubtitles({
   target,
   id,
   label = "Find subtitles",
+  video,
+  series,
 }: {
   target: "job" | "bundle" | "library";
   id: string;
   label?: string;
+  /** The video's name, shown until the search answers. */
+  video?: string;
+  series?: boolean;
 }) {
-  const { preferences } = useDemo();
   const [open, setOpen] = useState(false);
-  const [language, setLanguage] = useState(preferences.subtitleLanguage ?? "French");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   return (
     <>
-      <Button
-        onClick={() => {
-          setOpen(true);
-          setError("");
-        }}
-      >
+      <Button onClick={() => setOpen(true)}>
+        <Subtitles size={15} />
         {label}
       </Button>
-      {open && (
-        <Modal
-          title="Find missing subtitles"
-          description="Repair subtitles without downloading the video again."
-          onClose={() => {
-            if (!busy) setOpen(false);
-          }}
-          footer={
-            <>
-              <Button disabled={busy} onClick={() => setOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                busy={busy}
-                disabled={busy || !native}
-                onClick={async () => {
-                  setBusy(true);
-                  setError("");
-                  try {
-                    const result = (await runBackend("subtitles.find", {
-                      target,
-                      id,
-                      languages: [language],
-                    })) as { queued: number };
-                    notify(
-                      result.queued
-                        ? `${result.queued} subtitle tasks queued.`
-                        : "No new tasks needed. Check existing subtitle status or quota cooldown.",
-                      { label: "View tasks", run: () => viewSubtitleTasks(target, id) },
-                    );
-                    setOpen(false);
-                  } catch (e) {
-                    setError((e as Error).message);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                Find {language} subtitles
-              </Button>
-            </>
-          }
-        >
-          <Field label="Language">
-            <Choice
-              label="Repair subtitle language"
-              value={language}
-              options={subtitleLanguages}
-              onChange={setLanguage}
+      <Presence>
+        {open &&
+          (target === "bundle" ? (
+            <SeasonSubtitles key="season-subtitles" id={id} onClose={() => setOpen(false)} />
+          ) : (
+            <SubtitlePanel
+              key="subtitle-panel"
+              id={id}
+              label={video}
+              series={series}
+              onClose={() => setOpen(false)}
             />
-          </Field>
-          <Banner title="Existing files stay unchanged">
-            Available subtitles are kept. Missing subtitles are saved beside each video. Matching
-            does not guarantee playback timing.
-          </Banner>
-          {!native && <p className="muted">Open the desktop app to search subtitle providers.</p>}
-          {error && (
-            <Banner tone="error" title="Subtitles need attention">
-              {error}
-            </Banner>
-          )}
-        </Modal>
-      )}
+          ))}
+      </Presence>
     </>
   );
 }
 
-export function SubtitleStatus({ subtitles }: { subtitles?: Job["subtitles"] }) {
+/** The same way in, as an icon for a row of a list. */
+export function SubtitleButton({
+  id,
+  video,
+  series,
+}: {
+  id: string;
+  video: string;
+  series?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
   return (
     <>
-      {subtitles?.map((s) => (
+      <IconButton label={`Find subtitles for ${video}`} onClick={() => setOpen(true)}>
+        <Subtitles size={16} />
+      </IconButton>
+      <Presence>
+        {open && (
+          <SubtitlePanel
+            key="subtitle-panel"
+            id={id}
+            label={video}
+            series={series}
+            onClose={() => setOpen(false)}
+          />
+        )}
+      </Presence>
+    </>
+  );
+}
+
+type Started = { queued: number; videos: number };
+
+function SeasonSubtitles({ id, onClose }: { id: string; onClose: () => void }) {
+  const preferences = useSlice("preferences");
+  const [languages, setLanguages] = useState(() => startLanguages(preferences.subtitleLanguage));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [started, setStarted] = useState<Started | "preview" | null>(null);
+  const setup = subtitleSetup(preferences);
+  const names = languages.map(languageName).join(", ");
+  const start = async () => {
+    setBusy(true);
+    setError("");
+    setStarted(null);
+    try {
+      if (!native) {
+        setStarted("preview");
+        return;
+      }
+      setStarted((await backend("subtitles.find", { target: "bundle", id, languages })) as Started);
+      void refreshBackend(true).catch(() => {});
+    } catch (problem) {
+      setError((problem as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title="Find subtitles for this season"
+      description="Looks for subtitles for every finished video of the season. Videos are not downloaded again."
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      footer={
+        <>
+          <Button disabled={busy} onClick={onClose}>
+            {started ? "Done" : "Cancel"}
+          </Button>
+          <Button
+            variant="primary"
+            busy={busy}
+            disabled={busy || (native && !setup.ready)}
+            onClick={() => void start()}
+          >
+            Look for subtitles
+          </Button>
+        </>
+      }
+    >
+      <Field label="Languages" hint="Choose up to four.">
+        <div className="subtitle-bulk-languages" role="group" aria-label="Subtitle languages">
+          {subtitleLanguageCodes.map((code) => {
+            const selected = languages.includes(code);
+            return (
+              <button
+                key={code}
+                type="button"
+                className={`chip ${selected ? "selected" : ""}`}
+                aria-pressed={selected}
+                disabled={
+                  busy ||
+                  (selected ? languages.length === 1 : languages.length >= maxSubtitleLanguages)
+                }
+                onClick={() => setLanguages((current) => toggleLanguage(current, code))}
+              >
+                {selected && <Check size={13} />}
+                {languageName(code)}
+              </button>
+            );
+          })}
+        </div>
+      </Field>
+      {native && !setup.ready && (
+        <Banner tone="warning" title="No subtitle source is connected">
+          <p>
+            There is nowhere to look yet. Connect OpenSubtitles, or add an add-on that offers
+            subtitles.
+          </p>
+          <ActionGroup align="start">
+            <Button
+              onClick={() => {
+                onClose();
+                navigate("settings", "Subtitles");
+              }}
+            >
+              Open Subtitles settings
+            </Button>
+          </ActionGroup>
+        </Banner>
+      )}
+      {started === "preview" && (
+        <Banner title="Preview only">
+          <p role="status">
+            Nothing was searched. The desktop app would now look for {names} subtitles for each
+            video of the season and save the best match beside it.
+          </p>
+        </Banner>
+      )}
+      {started && started !== "preview" && (
+        <Banner title={started.queued ? "Looking now" : "Nothing new to look for"} tone="success">
+          <p role="status">
+            {started.queued
+              ? `Looking for ${names} subtitles for ${started.videos} ${started.videos === 1 ? "video" : "videos"}. This continues in the background, and the best match is saved beside each video.`
+              : `All ${started.videos} videos already have these subtitles, or a search for them is already running.`}
+          </p>
+          <ActionGroup align="start">
+            <Button
+              onClick={() => {
+                onClose();
+                viewSubtitleTasks("bundle", id);
+              }}
+            >
+              View progress
+            </Button>
+          </ActionGroup>
+        </Banner>
+      )}
+      {error && (
+        <Banner tone="error" title="The search could not start">
+          <p role="alert">{error}</p>
+        </Banner>
+      )}
+    </Modal>
+  );
+}
+
+/** Each language's state for one video, as buttons that open Find subtitles for it. */
+export function SubtitleStatus({ subtitles }: { subtitles?: Job["subtitles"] }) {
+  const { choose, panel } = useSubtitleChoice();
+  return (
+    <>
+      {subtitles?.map((task) => (
         <Button
-          key={s.id}
+          key={task.id}
           variant="ghost"
-          onClick={() => viewSubtitleTasks("job", s.jobId ?? s.id.slice(0, s.id.lastIndexOf(":")))}
-          aria-label={`View ${languageName(s.language)} subtitle task`}
+          className={taskGroup(task) === "attention" ? "warning" : undefined}
+          onClick={() => choose(task)}
+          aria-label={`${languageName(task.language)} subtitles: ${taskStateLabel(task)}. Open Find subtitles`}
         >
-          {languageName(s.language)} ·{" "}
-          {s.state === "done" ? "Available" : s.state.replaceAll("_", " ")}
+          {languageName(task.language)} · {taskStateLabel(task)}
         </Button>
       ))}
+      {panel}
+    </>
+  );
+}
+
+/** The subtitles of one video inside its inspector: one quiet card per language. */
+export function VideoSubtitles({ id }: { id: string }) {
+  const all = useSlice("subtitleTasks") ?? noTasks;
+  const tasks = useMemo(() => selectSubtitleTasks(all, "job", id), [all, id]);
+  const { choose, panel } = useSubtitleChoice();
+  return (
+    <>
+      {tasks.length > 0 && (
+        <>
+          <SectionHead>Subtitles</SectionHead>
+          <div className="subtitle-video">
+            {tasks.map((task) => (
+              <SubtitleTaskCard key={task.id} task={task} compact onChoose={choose} />
+            ))}
+          </div>
+        </>
+      )}
+      {panel}
     </>
   );
 }
@@ -230,13 +381,19 @@ export function BundleHealth({ bundle }: { bundle: Bundle }) {
         Videos {bundle.health.videos}/{bundle.health.total}
       </span>
       {bundle.health.subtitles.map((s) => (
-        <span key={s.language} className={s.ready === s.total ? "success" : "warning"}>
-          {languageName(s.language)} subtitles {s.ready}/{s.total}
-          {s.failed
-            ? ` · ${s.failed} need attention`
-            : s.waiting
-              ? ` · ${s.waiting} searching`
-              : ""}
+        <span
+          key={s.language}
+          className={s.ready === s.total ? "success" : s.failed ? "warning" : "muted"}
+        >
+          {languageName(languageCode(s.language) || s.language)} subtitles {s.ready}/{s.total}
+          {[
+            s.failed && `${s.failed} ${s.failed === 1 ? "needs" : "need"} you`,
+            s.waiting && `${s.waiting} still looking`,
+            s.missing && `${s.missing} not found`,
+          ]
+            .filter(Boolean)
+            .map((part) => ` · ${part}`)
+            .join("")}
         </span>
       ))}
       <ActionGroup>

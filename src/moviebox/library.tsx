@@ -1,17 +1,25 @@
-import { FindSubtitles, SubtitleStatus } from "./subtitles";
-import { IinaButton } from "./player";
 import { native } from "./backend";
 import { runBackend } from "./store";
 import { Presence } from "./motion";
-import { useDeferredValue, useMemo, useState } from "react";
-import { ArrowLeft, Check, Folder, Play, Search, Trash2 } from "lucide-react";
+import { useDeferredValue, useMemo, useState, type CSSProperties } from "react";
+import { Folder, Search, Trash2 } from "./icons";
+import {
+  downloadsByFile,
+  itemBadge,
+  itemSubtitle,
+  totalSize,
+  type LibraryItem,
+} from "./library-files";
+import { LibraryInspector } from "./library-inspector";
+import { LibrarySeries } from "./library-series";
+import { StorageStrip } from "./library-storage";
 import { mediaById } from "./model";
 import { navigate } from "./routing";
-import { demoHandoff, notify, setWatched, updateDemo, useDemo } from "./store";
-import { PosterCard } from "./discover";
+import { StageBar } from "./stage";
+import { demoHandoff, notify, setWatched, updateDemo, useSlice } from "./store";
+import { PosterCard } from "./poster-grid";
 import {
   ActionGroup,
-  Actions,
   Banner,
   Button,
   Choice,
@@ -19,11 +27,12 @@ import {
   ContextActions,
   Drawer,
   Empty,
-  Header,
   Input,
   Tabs,
+  type MenuAction,
 } from "./ui";
-import type { LibraryEntry, Media } from "./types";
+import type { LibraryEntry } from "./types";
+import "./library.css";
 
 type Removal = {
   entries: LibraryEntry[];
@@ -32,26 +41,33 @@ type Removal = {
   markWatched: boolean;
 };
 
+const runFile = (action: "open" | "reveal", id: string | undefined, preview: string) => {
+  if (!native) demoHandoff(preview);
+  else if (id) void runBackend(`library.${action}`, { id }).catch(() => {});
+};
+
 export function Library({ detail }: { detail?: string }) {
-  const state = useDemo();
+  const library = useSlice("library");
+  const history = useSlice("history");
+  const watchStates = useSlice("watchStates");
+  const scenario = useSlice("scenario");
   const [tab, setTab] = useState("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("Recently added");
   const [remove, setRemove] = useState<Removal | null>(null);
-  const entry = state.library.find((file) => file.id === detail);
+  const [openedAt] = useState(() => Date.now());
+  const entry = library.find((file) => file.id === detail);
   const media = entry ? mediaById(entry.mediaId) : undefined;
-  const [seasonSelection, setSeasonSelection] = useState({ entryId: "", value: "Season 1" });
-  const season =
-    seasonSelection.entryId === entry?.id ? seasonSelection.value : `Season ${entry?.season ?? 1}`;
+  const allMissing = scenario === "storage-error";
 
   const mediaMap = useMemo(
-    () => new Map(state.library.map((file) => [file.mediaId, mediaById(file.mediaId)])),
-    [state.library],
+    () => new Map(library.map((file) => [file.mediaId, mediaById(file.mediaId)])),
+    [library],
   );
   const watchMap = useMemo(
     () =>
       new Map(
-        state.watchStates.map((watchState) => [
+        watchStates.map((watchState) => [
           watchState.mediaId,
           {
             movie: Boolean(watchState.movieWatchedAt),
@@ -59,132 +75,70 @@ export function Library({ detail }: { detail?: string }) {
           },
         ]),
       ),
-    [state.watchStates],
+    [watchStates],
   );
-  const watchedStatus = (mediaId: string, season?: number, episode?: number) => {
-    const watchState = watchMap.get(mediaId);
-    if (!watchState) return false;
-    if (episode === undefined) return watchState.movie;
-    return watchState.episodes.has(`${season}:${episode}`);
-  };
-  const allFiles = useMemo(
-    () => (state.scenario === "empty" ? [] : state.library),
-    [state.library, state.scenario],
-  );
+  const watchedEpisode = (mediaId: string, season: number, episode: number) =>
+    watchMap.get(mediaId)?.episodes.has(`${season}:${episode}`) ?? false;
+  const allFiles = useMemo(() => (scenario === "empty" ? [] : library), [library, scenario]);
   const watchedEntryIds = useMemo(() => {
     const ids = new Set<string>();
     for (const file of allFiles) {
       const item = mediaMap.get(file.mediaId) ?? mediaById(file.mediaId);
-      const state = watchMap.get(file.mediaId);
+      const watchState = watchMap.get(file.mediaId);
       const watched =
         item.kind === "movie"
-          ? Boolean(state?.movie)
+          ? Boolean(watchState?.movie)
           : file.episodes.length > 0 &&
-            file.episodes.every((episode) => state?.episodes.has(`${file.season}:${episode}`));
+            file.episodes.every((episode) => watchState?.episodes.has(`${file.season}:${episode}`));
       if (watched) ids.add(file.id);
     }
     return ids;
   }, [allFiles, mediaMap, watchMap]);
   const watchedEntry = (file: LibraryEntry) => watchedEntryIds.has(file.id);
-  const groupedSeries = useMemo(() => {
-    const groups = new Map<string, LibraryEntry[]>();
-    for (const file of allFiles) {
-      if ((mediaMap.get(file.mediaId) ?? mediaById(file.mediaId)).kind !== "series") continue;
-      const group = groups.get(file.mediaId) ?? [];
-      group.push(file);
-      groups.set(file.mediaId, group);
-    }
-    return groups;
-  }, [allFiles, mediaMap]);
-  const movies = useMemo(
-    () =>
-      allFiles.filter(
-        (file) => (mediaMap.get(file.mediaId) ?? mediaById(file.mediaId)).kind === "movie",
-      ),
-    [allFiles, mediaMap],
-  );
   const watchedFiles = useMemo(
     () => allFiles.filter((file) => watchedEntryIds.has(file.id)),
     [allFiles, watchedEntryIds],
   );
-  const reclaimableSize = useMemo(
-    () => watchedFiles.reduce((total, file) => total + file.size, 0),
-    [watchedFiles],
-  );
-  const deferredQuery = useDeferredValue(query);
-  const normalizedQuery = deferredQuery.trim().toLowerCase();
-  const visibleMovies = useMemo(
+  const downloads = useMemo(() => downloadsByFile(library, history, native), [history, library]);
+  // A movie file is its own card; the files of a series share one.
+  const items = useMemo(() => {
+    const cards = new Map<string, LibraryItem>();
+    allFiles.forEach((file, order) => {
+      const item = mediaMap.get(file.mediaId) ?? mediaById(file.mediaId);
+      const key = item.kind === "series" ? file.mediaId : file.id;
+      const addedAt = downloads.get(file.id)?.finishedAt ?? 0;
+      const watched = watchedEntryIds.has(file.id);
+      const card = cards.get(key);
+      if (!card) {
+        cards.set(key, { key, media: item, entries: [file], watched, addedAt, order });
+        return;
+      }
+      card.entries.push(file);
+      card.watched &&= watched;
+      card.addedAt = Math.max(card.addedAt, addedAt);
+      card.order = order;
+    });
+    return [...cards.values()];
+  }, [allFiles, downloads, mediaMap, watchedEntryIds]);
+  const movies = items.filter((item) => item.media.kind === "movie");
+  const series = items.filter((item) => item.media.kind === "series");
+  const normalizedQuery = useDeferredValue(query).trim().toLowerCase();
+  const visible = useMemo(
     () =>
-      movies
-        .filter((file) => {
-          const item = mediaMap.get(file.mediaId)!;
-          return (
-            (tab === "all" ||
-              tab === "movie" ||
-              (tab === "watched" && watchedEntryIds.has(file.id))) &&
-            item.title.toLowerCase().includes(normalizedQuery)
-          );
-        })
+      items
+        .filter(
+          (item) =>
+            (tab === "all" || tab === item.media.kind || (tab === "watched" && item.watched)) &&
+            item.media.title.toLowerCase().includes(normalizedQuery),
+        )
         .sort((a, b) =>
           sort === "Title A–Z"
-            ? mediaMap.get(a.mediaId)!.title.localeCompare(mediaMap.get(b.mediaId)!.title)
-            : 0,
+            ? a.media.title.localeCompare(b.media.title)
+            : b.addedAt - a.addedAt || b.order - a.order,
         ),
-    [mediaMap, movies, normalizedQuery, sort, tab, watchedEntryIds],
+    [items, normalizedQuery, sort, tab],
   );
-  const visibleSeries = useMemo(
-    () =>
-      [...groupedSeries.entries()]
-        .filter(([mediaId, entries]) => {
-          const watched =
-            entries.length > 0 && entries.every((file) => watchedEntryIds.has(file.id));
-          return (
-            (tab === "all" || tab === "series" || (tab === "watched" && watched)) &&
-            mediaMap.get(mediaId)!.title.toLowerCase().includes(normalizedQuery)
-          );
-        })
-        .sort(([a], [b]) =>
-          sort === "Title A–Z" ? mediaMap.get(a)!.title.localeCompare(mediaMap.get(b)!.title) : 0,
-        ),
-    [groupedSeries, mediaMap, normalizedQuery, sort, tab, watchedEntryIds],
-  );
-  const visibleCount = visibleMovies.length + visibleSeries.length;
-  const seasonNumber = Number(season.replace("Season ", ""));
-  const seriesEntries = entry ? state.library.filter((file) => file.mediaId === entry.mediaId) : [];
-  const seasonEntries = seriesEntries.filter((file) => file.season === seasonNumber);
-  const episodeFiles = new Map<number, LibraryEntry>();
-  for (const file of seasonEntries)
-    for (const episode of file.episodes) if (!file.missing) episodeFiles.set(episode, file);
-  const episodeRows = native
-    ? (media?.episodes ?? []).filter((episode) => episode.season === seasonNumber)
-    : Array.from({ length: media?.episodes.length || 8 }, (_, index) => ({
-        episode: index + 1,
-        title: media?.episodes[index]?.title ?? `Episode ${index + 1}`,
-      }));
-  const availableSeasons = media
-    ? [
-        ...new Set([
-          ...media.episodes.map((episode) => episode.season),
-          ...seriesEntries.map((file) => file.season),
-          ...(!native ? [1, 2, ...(media.id === "dark" ? [3] : [])] : []),
-        ]),
-      ]
-        .filter((value) => value > 0)
-        .sort((a, b) => a - b)
-    : [];
-  const highestDownloadedSeason = Math.max(0, ...seriesEntries.map((file) => file.season));
-  const nextSeason = availableSeasons.find((value) => value > highestDownloadedSeason);
-  const missing = entry?.missing || state.scenario === "storage-error";
 
-  const fileAction = (action: string, id = entry?.id) => {
-    if (id) void runBackend(`library.${action}`, { id }).catch(() => {});
-  };
-  const open = () =>
-    missing
-      ? notify("File not found. Locate the file or reconnect its drive.")
-      : native
-        ? fileAction("open")
-        : demoHandoff("Open in default player");
   const episodesForEntry = (file: LibraryEntry) =>
     file.episodes.length
       ? file.episodes
@@ -213,17 +167,36 @@ export function Library({ detail }: { detail?: string }) {
     trash: boolean,
     markWatched = false,
   ) => setRemove({ entries, label, trash, markWatched });
-  const seriesActions = (item: Media, entries: LibraryEntry[]) => {
-    const watched = entries.length > 0 && entries.every(watchedEntry);
+  const movieActions = ({ media: item, entries, watched }: LibraryItem): MenuAction[] => [
+    { label: "Open file", run: () => runFile("open", entries[0]?.id, "Open file") },
+    {
+      label: watched ? "Mark unwatched" : "Mark watched",
+      run: () => markEntries(entries, !watched),
+    },
+    {
+      label: "Mark watched and move to Trash…",
+      run: () => requestRemoval(entries, item.title, true, true),
+      danger: true,
+    },
+    {
+      label: "Remove from Library",
+      run: () => requestRemoval(entries, item.title, false),
+      danger: true,
+    },
+  ];
+  const seriesActions = ({ media: item, entries, watched }: LibraryItem): MenuAction[] => {
     const highest = Math.max(0, ...entries.map((file) => file.season));
     const next = [...new Set(item.episodes.map((episode) => episode.season))]
       .sort((a, b) => a - b)
       .find((value) => value > highest);
     return [
-      { label: "View series", run: () => navigate("library", entries[0]?.id) },
       {
         label: next ? `Download Season ${next}` : "Find missing episodes",
         run: () => navigate("discover", item.id, next ? { season: next } : undefined),
+      },
+      {
+        label: "Open folder",
+        run: () => runFile("reveal", entries[0]?.id, "Open series folder"),
       },
       {
         label: watched ? "Mark unwatched" : "Mark watched",
@@ -241,208 +214,49 @@ export function Library({ detail }: { detail?: string }) {
       },
     ];
   };
+  const openedSeries: LibraryItem | undefined =
+    entry && media?.kind === "series"
+      ? (series.find((item) => item.key === entry.mediaId) ?? {
+          key: entry.mediaId,
+          media,
+          entries: library.filter((file) => file.mediaId === entry.mediaId),
+          watched: false,
+          addedAt: 0,
+          order: 0,
+        })
+      : undefined;
 
   return (
     <>
-      {entry && media?.kind === "series" ? (
-        <section key={entry.id} className="page library-season-page">
-          <Header
-            title={media.title}
-            subtitle={`Series in your library · ${seriesEntries.reduce((count, file) => count + file.episodes.length, 0)} episodes`}
-          >
-            <ActionGroup>
-              {nextSeason && (
-                <Button onClick={() => navigate("discover", media.id, { season: nextSeason })}>
-                  Download Season {nextSeason}
-                </Button>
-              )}
-              <Button
-                onClick={() =>
-                  native
-                    ? fileAction("reveal", seasonEntries[0]?.id)
-                    : demoHandoff("Open series folder")
-                }
-              >
-                <Folder size={16} />
-                Show series folder
-              </Button>
-            </ActionGroup>
-          </Header>
-          <ActionGroup align="start">
-            <Button variant="ghost" onClick={() => navigate("library")}>
-              <ArrowLeft size={14} />
-              Back to Library
-            </Button>
-          </ActionGroup>
-          <div className="toolbar">
-            <Choice
-              label="Library season"
-              value={season}
-              options={availableSeasons.map((value) => `Season ${value}`)}
-              onChange={(value) => setSeasonSelection({ entryId: entry.id, value })}
-            />
-            <span className="spacer" />
-            <ActionGroup>
-              <Button onClick={() => navigate("discover", media.id, { season: seasonNumber })}>
-                Find missing episodes
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!seasonEntries.some((file) => !file.missing)}
-                onClick={() => {
-                  const nextEpisode = episodeRows.find(
-                    (episode) =>
-                      episodeFiles.has(episode.episode) &&
-                      !watchedStatus(media.id, seasonNumber, episode.episode),
-                  );
-                  const file = nextEpisode
-                    ? episodeFiles.get(nextEpisode.episode)
-                    : seasonEntries.find((candidate) => !candidate.missing);
-                  if (native) fileAction("open", file?.id);
-                  else demoHandoff("Open next episode");
-                }}
-              >
-                <Play size={15} />
-                Open next unwatched
-              </Button>
-            </ActionGroup>
-          </div>
-          <Banner title="Your local episodes">
-            {native
-              ? "Available episodes are verified against the files on disk. Right-click any episode for watch controls."
-              : "These are demo entries; file actions do not access your disk."}
-          </Banner>
-          <div className="library-episodes">
-            {episodeRows.map((episode) => {
-              const episodeFile = native ? episodeFiles.get(episode.episode) : entry;
-              const exists = native
-                ? Boolean(episodeFile)
-                : seasonNumber === entry.season && entry.episodes.includes(episode.episode);
-              const watched = watchedStatus(media.id, seasonNumber, episode.episode);
-              const row = (
-                <div className={`library-episode-row ${watched ? "watched" : ""}`}>
-                  <small>
-                    S{String(seasonNumber).padStart(2, "0")}E
-                    {String(episode.episode).padStart(2, "0")}
-                  </small>
-                  <span className="episode-name">{episode.title}</span>
-                  <small>{exists ? episodeFile?.quality : "—"}</small>
-                  <small className={watched ? "success" : exists ? "muted" : "warning"}>
-                    {watched ? "Watched" : exists ? "In library" : "Missing"}
-                  </small>
-                  <ActionGroup>
-                    {episodeFile && exists && (
-                      <FindSubtitles target="library" id={episodeFile.id} label="Subtitles" />
-                    )}
-                    {episodeFile && exists && (
-                      <IinaButton target="library" id={episodeFile.id} compact />
-                    )}
-                    <Button
-                      variant="ghost"
-                      disabled={!exists}
-                      aria-label={`Open episode ${episode.episode}`}
-                      onClick={() =>
-                        native ? fileAction("open", episodeFile?.id) : demoHandoff("Open episode")
-                      }
-                    >
-                      <Play size={15} />
-                    </Button>
-                  </ActionGroup>
-                  {episodeFile && (
-                    <div className="episode-subtitle-status">
-                      <SubtitleStatus subtitles={episodeFile.subtitles} />
-                    </div>
-                  )}
-                </div>
-              );
-              return (
-                <ContextActions
-                  key={`${seasonNumber}-${episode.episode}`}
-                  items={[
-                    {
-                      label: watched ? "Mark episode unwatched" : "Mark episode watched",
-                      run: () =>
-                        setWatched({
-                          mediaId: media.id,
-                          season: seasonNumber,
-                          episodes: [episode.episode],
-                          watched: !watched,
-                        }),
-                    },
-                    {
-                      label: "Open episode",
-                      disabled: !exists,
-                      run: () =>
-                        native ? fileAction("open", episodeFile?.id) : demoHandoff("Open episode"),
-                    },
-                  ]}
-                >
-                  {row}
-                </ContextActions>
-              );
-            })}
-          </div>
-          <ActionGroup align="between">
-            <Button
-              disabled={!seasonEntries.length}
-              onClick={() => {
-                const watched = seasonEntries.every((file) => watchedEntry(file));
-                markEntries(seasonEntries, !watched);
-              }}
-            >
-              <Check size={15} />
-              {seasonEntries.length > 0 && seasonEntries.every(watchedEntry)
-                ? "Mark season unwatched"
-                : "Mark season watched"}
-            </Button>
-            <ActionGroup>
-              <Button
-                disabled={!seasonEntries.length}
-                onClick={() => requestRemoval(seasonEntries, `${media.title} · ${season}`, false)}
-              >
-                Remove season from Library
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={!seasonEntries.length}
-                onClick={() =>
-                  requestRemoval(seasonEntries, `${media.title} · ${season}`, true, true)
-                }
-              >
-                <Trash2 size={15} />
-                Watched & move to Trash…
-              </Button>
-            </ActionGroup>
-          </ActionGroup>
-        </section>
+      {entry && openedSeries ? (
+        <LibrarySeries
+          key={entry.id}
+          entry={entry}
+          media={openedSeries.media}
+          entries={openedSeries.entries}
+          actions={seriesActions(openedSeries)}
+          watchedEpisode={watchedEpisode}
+          watchedEntry={watchedEntry}
+          onMark={markEntries}
+          onRemove={requestRemoval}
+        />
       ) : (
-        <section key="library" className="page">
-          <Header title="Library" subtitle="Your downloaded movies and series.">
-            <Button
-              onClick={() =>
-                native
-                  ? void runBackend("library.folder").catch(() => {})
-                  : demoHandoff("Open library folder")
-              }
-            >
-              <Folder size={16} />
-              Open library folder
-            </Button>
-          </Header>
-          <div className="toolbar">
+        <section key="library" className="page library-page">
+          <StageBar title="Library">
             <Tabs
+              segmented
               value={tab}
               onChange={setTab}
               items={[
-                { value: "all", label: `All · ${movies.length + groupedSeries.size}` },
-                { value: "movie", label: `Movies · ${movies.length}` },
-                { value: "series", label: `Series · ${groupedSeries.size}` },
-                { value: "watched", label: `Watched · ${watchedFiles.length}` },
+                { value: "all", label: "All", count: items.length },
+                { value: "movie", label: "Movies", count: movies.length },
+                { value: "series", label: "Series", count: series.length },
+                { value: "watched", label: "Watched", count: watchedFiles.length },
               ]}
             />
             <span className="spacer" />
-            <div className="search-control library-search">
-              <Search size={16} />
+            <div className="search-control library-find">
+              <Search size={15} />
               <Input
                 aria-label="Search library"
                 placeholder="Search library"
@@ -451,16 +265,40 @@ export function Library({ detail }: { detail?: string }) {
               />
             </div>
             <Choice
+              className="sort-choice"
               label="Sort library"
               value={sort}
               options={["Recently added", "Title A–Z"]}
               onChange={setSort}
             />
-          </div>
+            <Button
+              variant="ghost"
+              aria-label="Open library folder"
+              title="Open library folder"
+              onClick={() =>
+                native
+                  ? void runBackend("library.folder").catch(() => {})
+                  : demoHandoff("Open library folder")
+              }
+            >
+              <Folder size={15} />
+              <span className="library-bar-label">Open library folder</span>
+            </Button>
+          </StageBar>
+          {allFiles.length > 0 && (
+            <StorageStrip
+              movies={movies.flatMap((item) => item.entries)}
+              series={series.flatMap((item) => item.entries)}
+              titles={items.length}
+            />
+          )}
           {tab === "watched" && watchedFiles.length > 0 && (
-            <Banner title={`${reclaimableSize.toFixed(1)} GB ready to clean up`} tone="success">
+            <Banner
+              title={`${totalSize(watchedFiles).toFixed(1)} GB ready to clean up`}
+              tone="success"
+            >
               Watched files remain playable until you move them to the system Trash. Their history
-              stays in Movie Box.
+              stays in MoviBox.
               <ActionGroup align="start">
                 <Button
                   onClick={() => requestRemoval(watchedFiles, "all watched files", true, true)}
@@ -471,7 +309,7 @@ export function Library({ detail }: { detail?: string }) {
               </ActionGroup>
             </Banner>
           )}
-          {!visibleCount ? (
+          {!visible.length ? (
             <Empty
               title={tab === "watched" ? "No watched downloads" : "Your library is waiting"}
               description={
@@ -485,225 +323,48 @@ export function Library({ detail }: { detail?: string }) {
               </Button>
             </Empty>
           ) : (
-            <>
-              {visibleMovies.length > 0 && (
-                <div className="catalog-grid">
-                  {visibleMovies.map((file) => {
-                    const item = mediaMap.get(file.mediaId)!;
-                    const watched = watchedEntry(file);
-                    return (
-                      <ContextActions
-                        key={file.id}
-                        items={[
-                          { label: "View details", run: () => navigate("library", file.id) },
-                          {
-                            label: "Open file",
-                            run: () =>
-                              native ? fileAction("open", file.id) : demoHandoff("Open file"),
-                          },
-                          {
-                            label: watched ? "Mark unwatched" : "Mark watched",
-                            run: () => markEntries([file], !watched),
-                          },
-                          {
-                            label: "Mark watched and move to Trash…",
-                            run: () => requestRemoval([file], item.title, true, true),
-                            danger: true,
-                          },
-                          {
-                            label: "Remove from Library",
-                            run: () => requestRemoval([file], item.title, false),
-                            danger: true,
-                          },
-                        ]}
-                      >
-                        <PosterCard
-                          media={item}
-                          selected={file.id === detail}
-                          subtitle={`${file.quality} · ${file.size} GB${watched ? " · Watched" : ""}`}
-                          onClick={() => navigate("library", file.id)}
-                        />
-                      </ContextActions>
-                    );
-                  })}
-                </div>
-              )}
-              {visibleSeries.length > 0 && (
-                <div className="library-series">
-                  <h3>Series</h3>
-                  {visibleSeries.map(([mediaId, entries]) => {
-                    const item = mediaMap.get(mediaId)!;
-                    const watched = entries.every(watchedEntry);
-                    const actions = seriesActions(item, entries);
-                    const row = (
-                      <div className={`series-row ${watched ? "watched" : ""}`}>
-                        <img src={item.poster} alt="" loading="lazy" decoding="async" />
-                        <div>
-                          <button
-                            className="row-title"
-                            onClick={() => navigate("library", entries[0]?.id)}
-                          >
-                            {item.title}
-                          </button>
-                          <p>
-                            {entries.reduce((count, file) => count + file.episodes.length, 0)}{" "}
-                            episodes downloaded{watched ? " · Watched" : ""}
-                          </p>
-                        </div>
-                        <small>{new Set(entries.map((file) => file.season)).size} seasons</small>
-                        <Button
-                          variant="ghost"
-                          onClick={() =>
-                            native
-                              ? fileAction("reveal", entries[0]?.id)
-                              : demoHandoff("Open series folder")
-                          }
-                        >
-                          Open folder
-                        </Button>
-                        <Actions label={`Library actions for ${item.title}`} items={actions} />
-                      </div>
-                    );
-                    return (
-                      <ContextActions key={mediaId} items={actions}>
-                        {row}
-                      </ContextActions>
-                    );
-                  })}
-                </div>
-              )}
-            </>
+            <div className="catalog-grid enter" style={{ "--i": 2 } as CSSProperties}>
+              {visible.map((item) => {
+                const id = item.entries[0]!.id;
+                const view = () => navigate("library", id);
+                const isMovie = item.media.kind === "movie";
+                return (
+                  <ContextActions
+                    key={item.key}
+                    items={[
+                      { label: isMovie ? "View details" : "View series", run: view },
+                      ...(isMovie ? movieActions(item) : seriesActions(item)),
+                    ]}
+                  >
+                    <PosterCard
+                      media={item.media}
+                      selected={id === detail}
+                      subtitle={itemSubtitle(item)}
+                      badge={itemBadge(item, openedAt, allMissing)}
+                      onOpen={view}
+                    />
+                  </ContextActions>
+                );
+              })}
+            </div>
           )}
         </section>
       )}
       <Presence>
-        {entry && media && media.kind === "movie" && (
-          <Drawer
-            key="Drawer"
-            inspector
-            title={media.title}
-            description={`Downloaded movie · ${entry.quality}`}
-            onClose={() => navigate("library")}
-          >
-            <div className="drawer-content">
-              <img
-                className="library-backdrop"
-                src={
-                  media.id === "interstellar" ? "/moviebox/interstellar-backdrop.jpg" : media.poster
-                }
-                alt={media.title}
-                decoding="async"
-              />
-              <ActionGroup>
-                <Button variant="primary" onClick={open}>
-                  <Play size={16} />
-                  Open file
-                </Button>
-                <Button
-                  onClick={() => (native ? fileAction("reveal") : demoHandoff("Reveal in folder"))}
-                >
-                  <Folder size={16} />
-                  Reveal file
-                </Button>
-              </ActionGroup>
-              <Button onClick={() => markEntries([entry], !watchedStatus(media.id))}>
-                <Check size={15} />
-                {watchedStatus(media.id) ? "Mark unwatched" : "Mark watched"}
-              </Button>
-              {!missing && (
-                <ActionGroup align="start">
-                  <FindSubtitles target="library" id={entry.id} />
-                  <IinaButton target="library" id={entry.id} />
-                </ActionGroup>
-              )}
-              <SubtitleStatus subtitles={entry.subtitles} />
-              {missing && (
-                <Banner title="File not found" tone="warning">
-                  Reconnect the drive or locate the file. Your library entry is safe.
-                </Banner>
-              )}
-              <dl className="detail-list">
-                <div>
-                  <dt>Filename</dt>
-                  <dd>
-                    {native
-                      ? entry.path.split(/[\\/]/).pop()
-                      : `${media.title} (${media.year}).mkv`}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Size</dt>
-                  <dd>{entry.size} GB</dd>
-                </div>
-                <div>
-                  <dt>Video</dt>
-                  <dd>{entry.quality}</dd>
-                </div>
-                <div>
-                  <dt>Folder</dt>
-                  <dd>{entry.path}</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>
-                    {missing
-                      ? "File missing"
-                      : watchedStatus(media.id)
-                        ? "Watched"
-                        : native
-                          ? "Ready to watch"
-                          : "Demo entry · file not verified"}
-                  </dd>
-                </div>
-              </dl>
-              {missing && (
-                <Button
-                  onClick={async () => {
-                    if (native) {
-                      const { open } = await import("@tauri-apps/plugin-dialog");
-                      const path = await open({ directory: false, multiple: false });
-                      if (typeof path === "string")
-                        void runBackend("library.relink", { id: entry.id, path }).catch(() => {});
-                      return;
-                    }
-                    updateDemo((current) => ({
-                      ...current,
-                      scenario: "normal",
-                      library: current.library.map((file) =>
-                        file.id === entry.id ? { ...file, missing: false } : file,
-                      ),
-                    }));
-                    notify("Demo file relinked. No filesystem scan was performed.");
-                  }}
-                >
-                  Locate file…
-                </Button>
-              )}
-              <ActionGroup>
-                <Actions
-                  label="Manage library entry"
-                  items={[
-                    {
-                      label: "Mark watched and move to Trash…",
-                      run: () => requestRemoval([entry], media.title, true, true),
-                      danger: true,
-                    },
-                    {
-                      label: "Move file to Trash…",
-                      run: () => requestRemoval([entry], media.title, true),
-                      danger: true,
-                    },
-                    {
-                      label: "Remove from Library",
-                      run: () => requestRemoval([entry], media.title, false),
-                      danger: true,
-                    },
-                  ]}
-                >
-                  Manage library entry
-                </Actions>
-              </ActionGroup>
-            </div>
+        {entry && media?.kind === "movie" && (
+          <Drawer key="Drawer" bare title={media.title} onClose={() => navigate("library")}>
+            <LibraryInspector
+              entry={entry}
+              media={media}
+              download={downloads.get(entry.id)}
+              missing={entry.missing || allMissing}
+              watched={Boolean(watchMap.get(media.id)?.movie)}
+              onWatched={() => markEntries([entry], !watchMap.get(media.id)?.movie)}
+              onRemove={(trash, markWatched) =>
+                requestRemoval([entry], media.title, trash, markWatched)
+              }
+              onClose={() => navigate("library")}
+            />
           </Drawer>
         )}
       </Presence>

@@ -1,0 +1,38 @@
+.shelf-row > .watchlist-card {
+  /* A grid track keeps a long title from widening the poster, and so its height. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 9px;
+}
+.watchlist-card > .button {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 12.5px;
+}
+.watchlist-card > .button.ghost {
+  justify-content: flex-start;
+  padding-inline: 2px;
+  color: var(--muted);
+}
+.watchlist-card > .button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shelf-header .button.shelf-tool {
+  color: var(--text);
+}
+.shelf-header .button.shelf-tool:disabled {
+  color: var(--muted);
+}
+.wide-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #0009;
+}
+.wide-progress > i {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}

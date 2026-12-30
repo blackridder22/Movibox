@@ -12,6 +12,7 @@ const appearanceKeys = [
   "motion",
   "customCursor",
   "sidebarCollapsed",
+  "iconStyle",
 ] as const satisfies readonly (keyof Preferences)[];
 
 // Keep appearance choices visible while native writes and background snapshots finish.

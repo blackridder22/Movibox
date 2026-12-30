@@ -1,0 +1,142 @@
+/* Event rows: one line for each download attempt. */
+.event-row {
+  min-height: 50px;
+  padding-block: 0;
+  border-radius: 10px;
+}
+.event-row .list-row-main {
+  flex: 1;
+  width: auto;
+}
+.event-row .list-row-main::after {
+  border-radius: 10px;
+}
+.event-row .list-row-main strong {
+  color: var(--muted);
+  font-weight: 450;
+}
+.event-row .list-row-main b {
+  color: var(--text);
+  font-weight: 600;
+}
+.event-outcome {
+  color: var(--label);
+}
+.event-time,
+.event-size {
+  flex: none;
+  color: var(--subtle);
+  font: 500 11.5px/1 var(--font-mono);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.event-time {
+  min-width: 40px;
+}
+.event-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--label);
+}
+.event-icon.completed {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+.event-icon.failed {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  color: var(--error);
+}
+/* The checkbox takes the icon's place inside the chip, so the line never shifts. */
+.event-row .list-row-select {
+  position: absolute;
+  inset: 5px;
+  width: 16px;
+  transition: opacity var(--motion-fast) ease;
+}
+.event-row:is(:hover, :focus-within) .event-icon > svg,
+.selecting .event-icon > svg {
+  opacity: 0;
+}
+
+/* Beside the inspector in a small window the icon alone says how it ended. */
+.history-page .row-list {
+  container-type: inline-size;
+}
+@container (max-width: 440px) {
+  .event-row {
+    gap: 10px;
+  }
+  .event-row :is(.event-outcome, .event-size) {
+    display: none;
+  }
+}
+
+.history-page .stage-bar .tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.history-page .stage-bar .tabs button {
+  flex-shrink: 0;
+}
+
+/* Stat strip: the failed title gives way before the figure does. */
+.history-page .stats {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  container-type: inline-size;
+}
+.history-page .stat > .tag {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.history-page .stat > .tag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 620px) {
+  .history-page .stat > :is(.tag, .spark) {
+    display: none;
+  }
+}
+
+/* Inspector */
+.history-inspector .inspector-art-frame {
+  height: 150px;
+}
+.history-inspector .pick-list > div {
+  align-items: baseline;
+  height: auto;
+  padding: 4px 0;
+}
+.history-inspector .pick-list .dot {
+  transform: translateY(-1px);
+}
+.history-inspector .pick-list div > span {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.history-inspector .key-row .mono {
+  font-size: 11px;
+}
+.history-link {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-ink);
+  font: inherit;
+}
+.history-link:hover {
+  text-decoration: underline;
+}
+.history-link:focus-visible {
+  outline-offset: -2px;
+}

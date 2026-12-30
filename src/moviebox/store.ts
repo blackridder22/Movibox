@@ -1,8 +1,17 @@
 import { useSyncExternalStore } from "react";
-import { createDemoState, defaultPreferences, registerMedia } from "./model";
+import { changeJob, createDemoState, defaultPreferences, registerMedia } from "./model";
 import { backend, native, subscribeBackend, type Snapshot } from "./backend";
 import type { DemoState, Preferences, RecentSearch, WatchState } from "./types";
+import { canceledNote, queuedNowWatched } from "./watched-downloads";
+import { recordSpeeds } from "./download-readings";
 import { PreferenceWrites, type PreferenceWrite } from "./preference-writes";
+import {
+  SnapshotParts,
+  changeRefresher,
+  sameParts,
+  withSpeeds,
+  type PartialSnapshot,
+} from "./snapshot-parts";
 const key = "moviebox-ui-demo-v1";
 function read(): DemoState {
   if (native)
@@ -29,6 +38,8 @@ function read(): DemoState {
       return {
         ...saved,
         history: saved.history ?? initial.history,
+        notifications: saved.notifications ?? initial.notifications,
+        subtitleTasks: saved.subtitleTasks ?? initial.subtitleTasks,
         recentSearches: saved.recentSearches ?? initial.recentSearches,
         watchStates: saved.watchStates ?? initial.watchStates,
         preferences: { ...initial.preferences, ...saved.preferences },
@@ -40,6 +51,7 @@ function read(): DemoState {
   return initial;
 }
 let state = read();
+recordSpeeds(state.jobs);
 const preferenceWrites = new PreferenceWrites(state.preferences);
 const listeners = new Set<() => void>();
 function publishPreferences() {
@@ -56,6 +68,7 @@ export function updateDemo(updater: (current: DemoState) => DemoState) {
     return;
   }
   state = updater(state);
+  recordSpeeds(state.jobs);
   try {
     localStorage.setItem(key, JSON.stringify(state));
   } catch {
@@ -68,6 +81,11 @@ const subscribe = (fn: () => void) => {
   return () => listeners.delete(fn);
 };
 export const useDemo = () => useSyncExternalStore(subscribe, () => state);
+/** One part of the state. Unlike `useDemo`, changes to every other part are ignored. */
+export const useSlice = <K extends keyof DemoState>(name: K): DemoState[K] =>
+  useSyncExternalStore(subscribe, () => state[name]);
+/** The state as it is now, for a handler that only needs it when something is clicked. */
+export const currentState = () => state;
 export function preference<K extends keyof Preferences>(name: K, value: Preferences[K]) {
   updateDemo((s) => ({ ...s, preferences: { ...s.preferences, [name]: value } }));
 }
@@ -103,6 +121,8 @@ export const demoHandoff = (action: string) =>
 
 let started = false;
 let refreshPending: Promise<void> | null = null;
+const snapshotParts = new SnapshotParts<Snapshot>();
+let serverPreferences = state.preferences;
 export async function refreshBackend(fresh = false) {
   if (!native) return;
   if (refreshPending) {
@@ -110,35 +130,23 @@ export async function refreshBackend(fresh = false) {
     await refreshPending;
   }
   const preferenceRevision = preferenceWrites.revision;
-  refreshPending = backend<Snapshot>("snapshot")
-    .then((snapshot) => {
-      registerMedia(snapshot.media);
-      const prior = new Map(state.jobs.map((j) => [j.id, j]));
-      const jobs = snapshot.jobs.map((job) => {
-        const old = prior.get(job.id);
-        const elapsed = (job.updatedAt ?? 0) - (old?.updatedAt ?? 0);
-        const speed =
-          job.status === "active" && elapsed > 0
-            ? Math.max(
-                0,
-                ((job.receivedBytes ?? 0) - (old?.receivedBytes ?? job.receivedBytes ?? 0)) /
-                  elapsed /
-                  1000,
-              )
-            : job.status === "active"
-              ? (old?.speed ?? 0)
-              : 0;
-        return { ...job, speed: Math.round(speed * 10) / 10 };
-      });
-      state = {
+  refreshPending = backend<PartialSnapshot<Snapshot>>("snapshot", { known: snapshotParts.known })
+    .then((reply) => {
+      const { snapshot, changed } = snapshotParts.receive(reply);
+      if (changed.has("media")) registerMedia(snapshot.media);
+      if (changed.has("preferences"))
+        serverPreferences = { ...defaultPreferences, ...snapshot.preferences };
+      const preferences = preferenceWrites.receive(serverPreferences, preferenceRevision);
+      const next: DemoState = {
         ...snapshot,
-        jobs,
-        preferences: preferenceWrites.receive(
-          { ...defaultPreferences, ...snapshot.preferences },
-          preferenceRevision,
-        ),
+        jobs: changed.has("jobs") ? withSpeeds(snapshot.jobs, state.jobs) : state.jobs,
+        preferences: sameParts(preferences, state.preferences) ? state.preferences : preferences,
         scenario: "normal",
       };
+      // An idle refresh changes nothing, so nothing renders.
+      if (sameParts(next, state)) return;
+      state = next;
+      recordSpeeds(state.jobs);
       listeners.forEach((fn) => fn());
     })
     .finally(() => {
@@ -150,16 +158,13 @@ export async function startBackend() {
   if (!native || started) return;
   await refreshBackend();
   started = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await subscribeBackend(() => {
-    if (!timer)
-      timer = setTimeout(() => {
-        timer = undefined;
-        void refreshBackend().catch(() => {});
-      }, 200);
+  const refresh = () => void refreshBackend().catch(() => {});
+  await subscribeBackend(changeRefresher(refresh, () => document.hidden));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refresh();
   });
   // Resync missed events after webview suspension; SQLite remains authoritative.
-  window.setInterval(() => void refreshBackend().catch(() => {}), 2500);
+  window.setInterval(refresh, 2500);
 }
 export async function runBackend(action: string, input: unknown = {}) {
   try {
@@ -185,11 +190,11 @@ function publishState(next: DemoState) {
 }
 
 let quietMutationChain = Promise.resolve();
-function quietNativeMutation(action: string, input: unknown) {
+function quietNativeMutation(action: string, input: unknown, done?: (result: unknown) => void) {
   if (!native) return;
   quietMutationChain = quietMutationChain
     .then(() => backend(action, input))
-    .then(() => undefined)
+    .then((result) => done?.(result))
     .catch((error: Error) => {
       notify(error.message);
       void refreshBackend(true).catch(() => {});
@@ -263,13 +268,19 @@ export function setWatched(target: WatchTarget) {
       );
   }
   const empty = !next.movieWatchedAt && next.episodes.length === 0;
+  // The desktop app cancels these itself and says how many; the preview does it here.
+  const pointless = native ? [] : queuedNowWatched(state.jobs, target, prior);
   publishState({
-    ...state,
+    ...pointless.reduce((changed, job) => changeJob(changed, job.id, "canceled"), state),
     watchStates: empty
       ? state.watchStates.filter((item) => item.mediaId !== target.mediaId)
       : [next, ...state.watchStates.filter((item) => item.mediaId !== target.mediaId)],
   });
-  quietNativeMutation("watch.set", target);
+  if (pointless.length) notify(canceledNote(pointless.length));
+  quietNativeMutation("watch.set", target, (result) => {
+    const canceled = (result as { canceledDownloads?: number } | null)?.canceledDownloads ?? 0;
+    if (canceled) notify(canceledNote(canceled));
+  });
 }
 
 export function isWatched(

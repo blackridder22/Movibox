@@ -3,120 +3,158 @@ import { BackupSettings } from "./backup-settings";
 import { UpdateSettings } from "./update-settings";
 import { FeedbackSettings } from "./feedback";
 import { PolicySettings } from "./policies";
-import { ProviderAccounts, SubtitleSettings } from "./provider-settings";
-import { IndexerSettings } from "./bridge";
+import { ProviderAccounts } from "./provider-settings";
+import { SubtitleSettings } from "./subtitle-settings";
+import { ProviderConnection, providers } from "./provider-connection";
+import { MediaServerSettings } from "./media-server-settings";
+import { NotificationSettings } from "./notification-settings";
+import { matchingSections, settingsSections } from "./settings-sections";
+import { StageBar } from "./stage";
+import { TraktSettings } from "./trakt-settings";
+import { SourcesSettings } from "./sources-settings";
 import { backend, native } from "./backend";
 import { LogsDialog } from "./activity";
 import { runBackend } from "./store";
 import { Presence } from "./motion";
 import licenseTexts from "./licenses.json";
-import { useEffect, useState, type ReactNode } from "react";
-import { Copy, Download, ExternalLink, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Copy, Download, ExternalLink, iconStyles, Search, X } from "./icons";
 import { BrandMark } from "./brand";
 import { defaultPreferences } from "./model";
-import { navigate } from "./routing";
-import { demoHandoff, notify, preference, resetDemo, updateDemo, useDemo } from "./store";
+import { navigate, routeParam } from "./routing";
+import { demoHandoff, notify, preference, resetDemo, updateDemo, useSlice } from "./store";
 import { ScheduleModal } from "./schedule-editor";
 import { describeSchedule } from "./schedule";
+import { languageOptions, qualityOptions } from "./release-options";
 import {
-  Actions,
   ActionGroup,
   Banner,
   Button,
   CheckBox,
   Choice,
   Confirm,
-  Field,
+  Drawer,
   FolderChoice,
-  Header,
+  IconButton,
   Input,
   Modal,
   SettingRow,
   Toggle,
 } from "./ui";
 import type { Preferences, Scenario } from "./types";
-export const settingsSections = [
-  "Providers",
-  "Sources & add-ons",
-  "Subtitles",
-  "Catalog",
-  "Storage",
-  "Backup & restore",
-  "Downloads",
-  "Scheduling",
-  "Appearance",
-  "Shortcuts",
-  "Notifications",
-  "Feedback",
-  "Updates",
-  "Privacy & legal",
-  "About & diagnostics",
-];
+export { settingsSections };
 export function Settings({ section, onFeedback }: { section?: string; onFeedback: () => void }) {
   const active = settingsSections.includes(section ?? "") ? section! : "Providers";
+  const [query, setQuery] = useState("");
+  const found = matchingSections(query);
+  const inspected =
+    active === "Providers" && providers.find((item) => item.id === routeParam("provider"))?.id;
   return (
-    <section className="page settings-page">
-      <Header title="Settings" subtitle="Make Movie Box work your way." />
-      <div className="settings-layout">
-        <nav className="settings-nav" aria-label="Settings sections">
-          {settingsSections.map((s) => (
-            <button
-              key={s}
-              className={active === s ? "selected" : ""}
-              aria-current={active === s ? "page" : undefined}
-              onClick={() => navigate("settings", s)}
-            >
-              {s}
-            </button>
-          ))}
-        </nav>
-        <div
-          key={active}
-          role="region"
-          aria-label={`${active} settings`}
-          tabIndex={0}
-          className={`settings-content ${["Appearance", "Shortcuts", "Notifications"].includes(active) ? "settings-content-compact" : ""}`}
-        >
-          {active === "Providers" ? (
-            <ProviderAccounts />
-          ) : active === "Sources & add-ons" ? (
-            <SourcesSettings />
-          ) : active === "Subtitles" ? (
-            <SubtitleSettings />
-          ) : active === "Catalog" ? (
-            <CatalogSettings />
-          ) : active === "Storage" ? (
-            <StorageSettings />
-          ) : active === "Backup & restore" ? (
-            <BackupSettings />
-          ) : active === "Downloads" ? (
-            <DownloadSettings />
-          ) : active === "Scheduling" ? (
-            <SchedulingSettings />
-          ) : active === "Appearance" ? (
-            <AppearanceSettings />
-          ) : active === "Shortcuts" ? (
-            <ShortcutSettings />
-          ) : active === "Notifications" ? (
-            <NotificationSettings />
-          ) : active === "Feedback" ? (
-            <FeedbackSettings onFeedback={onFeedback} />
-          ) : active === "Updates" ? (
-            <>
-              <Intro
-                title="Updates"
-                description={`MoviBox ${__APP_VERSION__} · Check automatically and review before installing.`}
-              />
-              <UpdateSettings />
-            </>
-          ) : active === "Privacy & legal" ? (
-            <PolicySettings />
-          ) : (
-            <AboutSettings />
-          )}
+    <>
+      <section className="page settings-page">
+        <StageBar title="Settings">
+          <span className="spacer" />
+          <label className="stage-search">
+            <Search size={15} />
+            <Input
+              placeholder="Search settings"
+              aria-label="Search settings"
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                // The Enter that starts editing has already been handled by the input.
+                if (event.key === "Enter" && !event.defaultPrevented && query.trim() && found[0])
+                  navigate("settings", found[0].name);
+              }}
+            />
+            {query && (
+              <IconButton label="Clear the settings search" onClick={() => setQuery("")}>
+                <X size={14} />
+              </IconButton>
+            )}
+          </label>
+        </StageBar>
+        <div className="settings-layout">
+          <nav className="settings-nav" aria-label="Settings sections">
+            {found.map(({ name, icon: Icon }) => (
+              <button
+                key={name}
+                className={active === name ? "selected" : ""}
+                aria-current={active === name ? "page" : undefined}
+                onClick={() => navigate("settings", name)}
+              >
+                <Icon size={16} />
+                {name}
+              </button>
+            ))}
+            {!found.length && <p className="muted">No settings match “{query.trim()}”.</p>}
+          </nav>
+          <div
+            key={active}
+            role="region"
+            aria-label={`${active} settings`}
+            tabIndex={0}
+            className={`settings-content ${["Appearance", "Shortcuts", "Notifications"].includes(active) ? "settings-content-compact" : ""}`}
+          >
+            {active === "Providers" ? (
+              <ProviderAccounts />
+            ) : active === "Sources & add-ons" ? (
+              <SourcesSettings />
+            ) : active === "Subtitles" ? (
+              <SubtitleSettings />
+            ) : active === "Catalog" ? (
+              <CatalogSettings />
+            ) : active === "Trakt" ? (
+              <TraktSettings />
+            ) : active === "Media server" ? (
+              <MediaServerSettings />
+            ) : active === "Storage" ? (
+              <StorageSettings />
+            ) : active === "Backup & restore" ? (
+              <BackupSettings />
+            ) : active === "Downloads" ? (
+              <DownloadSettings />
+            ) : active === "Scheduling" ? (
+              <SchedulingSettings />
+            ) : active === "Appearance" ? (
+              <AppearanceSettings />
+            ) : active === "Shortcuts" ? (
+              <ShortcutSettings />
+            ) : active === "Notifications" ? (
+              <NotificationSettings />
+            ) : active === "Feedback" ? (
+              <FeedbackSettings onFeedback={onFeedback} />
+            ) : active === "Updates" ? (
+              <>
+                <Intro
+                  title="Updates"
+                  description={`MoviBox ${__APP_VERSION__} · Check automatically and review before installing.`}
+                />
+                <UpdateSettings />
+              </>
+            ) : active === "Privacy & legal" ? (
+              <PolicySettings />
+            ) : (
+              <AboutSettings />
+            )}
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+      <Presence>
+        {inspected && (
+          <Drawer
+            key="connection"
+            bare
+            title="Connection"
+            onClose={() => navigate("settings", "Providers")}
+          >
+            <ProviderConnection id={inspected} onClose={() => navigate("settings", "Providers")} />
+          </Drawer>
+        )}
+      </Presence>
+    </>
   );
 }
 function Intro({ title, description }: { title: string; description: string }) {
@@ -138,7 +176,7 @@ function SelectPreference({
   description?: string;
   options: string[];
 }) {
-  const { preferences: p } = useDemo();
+  const p = useSlice("preferences");
   return (
     <SettingRow title={title} description={description}>
       <Choice
@@ -159,7 +197,7 @@ function TogglePreference({
   title: string;
   description?: string;
 }) {
-  const { preferences: p } = useDemo();
+  const p = useSlice("preferences");
   return (
     <SettingRow title={title} description={description}>
       <Toggle
@@ -179,7 +217,7 @@ function TextPreference({
   title: string;
   description: string;
 }) {
-  const { preferences } = useDemo();
+  const preferences = useSlice("preferences");
   return (
     <SettingRow title={title} description={description}>
       <Input
@@ -203,7 +241,7 @@ function NumberPreference({
   min?: number;
   max?: number;
 }) {
-  const { preferences: p } = useDemo();
+  const p = useSlice("preferences");
   const [draft, setDraft] = useState(p[name]);
   const [error, setError] = useState(false);
   return (
@@ -237,384 +275,9 @@ function NumberPreference({
     </>
   );
 }
-export function ProviderConnect({
-  onDone,
-  secondaryActions,
-}: {
-  onDone: () => void;
-  secondaryActions?: ReactNode;
-}) {
-  const [key, setKey] = useState("");
-  const [visible, setVisible] = useState(false);
-  const [status, setStatus] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="stack">
-      <Field
-        label="API key"
-        hint={
-          native
-            ? "Stored in your operating system credential store."
-            : "Preview only. Use demo-key; do not enter a real API key."
-        }
-        error={status}
-      >
-        <div className="row">
-          <Input
-            type={visible ? "text" : "password"}
-            autoComplete="off"
-            aria-label={native ? "TorBox API key" : "Demo TorBox API key"}
-            placeholder={native ? "Enter your TorBox API key" : "Enter demo-key"}
-            value={key}
-            onChange={(e) => {
-              setKey(e.target.value);
-              setStatus("");
-            }}
-          />
-          <Button variant="ghost" onClick={() => setVisible(!visible)}>
-            {visible ? "Hide" : "Show"}
-          </Button>
-        </div>
-      </Field>
-      <Banner
-        title={native ? "Your credentials stay private" : "Your real credentials stay untouched"}
-      >
-        {native
-          ? "The native backend verifies the key with TorBox and saves it in the OS credential store. It is excluded from logs and exports."
-          : "The preview never sends or stores this key."}
-      </Banner>
-      <ActionGroup>
-        {secondaryActions}
-        <Button
-          variant="primary"
-          busy={busy}
-          onClick={async () => {
-            if (native) {
-              setBusy(true);
-              setStatus("");
-              try {
-                await runBackend("provider.connect", { key });
-                setKey("");
-                onDone();
-                notify("TorBox connected.");
-              } catch (error) {
-                setStatus((error as Error).message);
-              } finally {
-                setBusy(false);
-              }
-              return;
-            }
-            if (key !== "demo-key") {
-              setStatus(
-                "Use demo-key to verify the preview. Other values simulate an invalid key.",
-              );
-              return;
-            }
-            setBusy(true);
-            window.setTimeout(() => {
-              preference("provider", true);
-              setKey("");
-              setBusy(false);
-              onDone();
-              notify("Demo provider verified. No live connection was made.");
-            }, 450);
-          }}
-        >
-          Verify and continue
-        </Button>
-      </ActionGroup>
-    </div>
-  );
-}
-export function AddSource({
-  onDone,
-  secondaryActions,
-}: {
-  onDone: () => void;
-  secondaryActions?: ReactNode;
-}) {
-  const [url, setUrl] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="stack">
-      <Field
-        label="Add-on manifest URL"
-        hint={
-          native
-            ? "Paste the manifest URL from your Stremio add-on."
-            : "Use https://example.com/manifest.json for the demo."
-        }
-        error={error}
-      >
-        <Input
-          value={url}
-          placeholder="https://example.com/manifest.json"
-          onChange={(e) => {
-            setUrl(e.target.value);
-            setError("");
-          }}
-        />
-      </Field>
-      <Banner title={native ? "Validated before installation" : "Manifest validation preview"}>
-        {native
-          ? "Movie Box fetches the manifest and checks its catalog, metadata, and stream capabilities."
-          : "URL format is checked without installing a third-party add-on."}
-      </Banner>
-      <ActionGroup>
-        {secondaryActions}
-        <Button
-          variant="primary"
-          busy={busy}
-          onClick={async () => {
-            if (native) {
-              setBusy(true);
-              setError("");
-              try {
-                await runBackend("addon.add", { url });
-                setUrl("");
-                onDone();
-                notify("Add-on installed. Its capabilities are shown in Sources & add-ons.");
-              } catch (error) {
-                setError((error as Error).message);
-              } finally {
-                setBusy(false);
-              }
-              return;
-            }
-            let parsed: URL;
-            try {
-              parsed = new URL(url);
-              if (
-                parsed.protocol !== "https:" ||
-                !parsed.pathname.endsWith("manifest.json") ||
-                parsed.username ||
-                parsed.password
-              )
-                throw Error();
-            } catch {
-              setError("Enter an HTTPS manifest.json URL without embedded credentials.");
-              return;
-            }
-            setBusy(true);
-            window.setTimeout(() => {
-              updateDemo((s) => ({
-                ...s,
-                preferences: {
-                  ...s.preferences,
-                  addons: [
-                    ...s.preferences.addons,
-                    {
-                      id: crypto.randomUUID(),
-                      name: `Demo add-on · ${parsed.hostname}`,
-                      url: parsed.origin,
-                      enabled: true,
-                    },
-                  ],
-                },
-              }));
-              setUrl("");
-              setBusy(false);
-              onDone();
-              notify("Demo source added. No URL tokens were stored.");
-            }, 400);
-          }}
-        >
-          <Plus size={15} />
-          Validate and add source
-        </Button>
-      </ActionGroup>
-    </div>
-  );
-}
-function SourcesSettings() {
-  const { preferences: p, indexers = [] } = useDemo();
-  const [add, setAdd] = useState(false);
-  const [remove, setRemove] = useState<string | null>(null);
-  const [catalogs, setCatalogs] = useState(false);
-  return (
-    <>
-      <Intro
-        title="Sources & add-ons"
-        description="Choose where Movie Box finds titles, metadata, and downloadable sources."
-      />
-      {native &&
-        !indexers.some((i) => i.enabled) &&
-        !p.addons.some((a) => a.enabled && a.capabilities?.includes("stream")) && (
-          <Banner
-            title={
-              p.addons.some((a) => a.enabled && !a.capabilities)
-                ? "Download-source capabilities not checked yet"
-                : "Download sources not configured"
-            }
-            tone="warning"
-          >
-            Cinemeta supplies titles and episodes. TorBox prepares files, but it does not search
-            these add-ons for you. Connect a native indexer below or add a Stremio add-on with
-            stream capability.
-          </Banner>
-        )}
-      {native && <IndexerSettings />}
-      <div className="source-cards">
-        {p.addons.map((addon, i) => (
-          <div className="settings-card" key={addon.id}>
-            <div className="row">
-              <div className="spacer">
-                <strong>{addon.name}</strong>
-                <p>
-                  {addon.id === "cinemeta"
-                    ? "Default catalog and title information"
-                    : "Compatible Stremio source add-on"}
-                </p>
-              </div>
-              <small className={addon.id === "cinemeta" ? "muted" : "success"}>
-                {addon.id === "cinemeta" ? "Built-in" : native ? "Installed" : "Demo connected"}
-              </small>
-            </div>
-            <div className="source-card-footer">
-              <small>
-                {native
-                  ? addon.capabilities?.join(" · ") || "Capabilities not checked yet"
-                  : addon.id === "cinemeta"
-                    ? "Catalog · Metadata"
-                    : "Streams · Movies · Series"}
-              </small>
-              <ActionGroup>
-                {addon.id !== "cinemeta" && (
-                  <Button
-                    onClick={() =>
-                      native
-                        ? void runBackend("addon.configure", { id: addon.id }).catch(() => {})
-                        : demoHandoff("Open add-on configuration")
-                    }
-                  >
-                    Configure
-                  </Button>
-                )}
-                <Toggle
-                  label={`Enable ${addon.name}`}
-                  checked={addon.enabled}
-                  onChange={(v) =>
-                    preference(
-                      "addons",
-                      p.addons.map((a) => (a.id === addon.id ? { ...a, enabled: v } : a)),
-                    )
-                  }
-                />
-                <Actions
-                  label={`Manage ${addon.name}`}
-                  items={[
-                    {
-                      label: "Configure externally",
-                      run: () =>
-                        native
-                          ? void runBackend("addon.configure", { id: addon.id }).catch(() => {})
-                          : demoHandoff("Open add-on configuration"),
-                    },
-                    {
-                      label: "Move up",
-                      disabled: i === 0,
-                      run: () => {
-                        const next = [...p.addons];
-                        [next[i - 1], next[i]] = [next[i]!, next[i - 1]!];
-                        preference("addons", next);
-                      },
-                    },
-                    { label: "Remove source", run: () => setRemove(addon.id), danger: true },
-                  ]}
-                />
-              </ActionGroup>
-            </div>
-          </div>
-        ))}
-      </div>
-      <Button variant="primary" onClick={() => setAdd(true)}>
-        <Plus size={15} />
-        Add source add-on
-      </Button>
-      <SelectPreference
-        name="sourceTimeout"
-        title="Source timeout"
-        description="Slow add-ons can be retried without blocking all results."
-        options={["10 seconds", "20 seconds", "30 seconds", "60 seconds"]}
-      />
-      <SettingRow title="Catalog order" description="Arrange the catalogs shown in Discover.">
-        <Button onClick={() => setCatalogs(true)}>Manage catalogs</Button>
-      </SettingRow>
-      <Presence>
-        {catalogs && (
-          <Modal
-            key="Modal"
-            title="Catalog order"
-            description="Use the arrows to arrange your enabled catalogs."
-            onClose={() => setCatalogs(false)}
-          >
-            <div className="catalog-order-list">
-              {p.addons.map((addon, i) => (
-                <div className="source-card-footer" key={addon.id}>
-                  <span>{addon.name}</span>
-                  <ActionGroup>
-                    <Button
-                      disabled={i === 0}
-                      aria-label={`Move ${addon.name} up`}
-                      onClick={() => {
-                        const next = [...p.addons];
-                        [next[i - 1], next[i]] = [next[i]!, next[i - 1]!];
-                        preference("addons", next);
-                      }}
-                    >
-                      Move up
-                    </Button>
-                    <Button
-                      disabled={i === p.addons.length - 1}
-                      aria-label={`Move ${addon.name} down`}
-                      onClick={() => {
-                        const next = [...p.addons];
-                        [next[i], next[i + 1]] = [next[i + 1]!, next[i]!];
-                        preference("addons", next);
-                      }}
-                    >
-                      Move down
-                    </Button>
-                  </ActionGroup>
-                </div>
-              ))}
-            </div>
-          </Modal>
-        )}
-      </Presence>
-      <Presence>
-        {add && (
-          <Modal key="Modal" title="Add a source" onClose={() => setAdd(false)}>
-            <AddSource
-              onDone={() => setAdd(false)}
-              secondaryActions={<Button onClick={() => setAdd(false)}>Cancel</Button>}
-            />
-          </Modal>
-        )}
-      </Presence>
-      <Presence>
-        {remove && (
-          <Confirm
-            key="Confirm"
-            title="Remove source?"
-            description="This add-on will stop supplying titles and source matches. Existing downloads will be kept."
-            confirm="Remove source"
-            onClose={() => setRemove(null)}
-            onConfirm={() =>
-              preference(
-                "addons",
-                p.addons.filter((a) => a.id !== remove),
-              )
-            }
-          />
-        )}
-      </Presence>
-    </>
-  );
-}
 function StorageSettings() {
-  const { preferences: p, scenario } = useDemo();
+  const p = useSlice("preferences");
+  const scenario = useSlice("scenario");
   const [disk, setDisk] = useState<{ free: number; total: number }>();
   const [storageError, setStorageError] = useState("");
   const checkStorage = () => {
@@ -632,7 +295,7 @@ function StorageSettings() {
     <>
       <Intro
         title="Storage"
-        description="Choose where files live and how Movie Box organizes them."
+        description="Choose where files live and how MoviBox organizes them."
       />
       <SettingRow title="Library location" description={`Current location: ${p.folder}`}>
         <FolderChoice
@@ -715,13 +378,13 @@ function DownloadSettings() {
         name="quality"
         title="Preferred quality"
         description="Rank source quality before file size."
-        options={["4K or better", "1080p or better", "720p or better", "Any quality"]}
+        options={qualityOptions}
       />
       <SelectPreference
         name="language"
         title="Audio language"
         description="Prefer matching audio when source metadata is available."
-        options={["English", "French", "Spanish", "German", "Any language"]}
+        options={languageOptions}
       />
       <NumberPreference
         name="maxSize"
@@ -759,7 +422,7 @@ function DownloadSettings() {
   );
 }
 function SchedulingSettings() {
-  const { preferences: p } = useDemo();
+  const p = useSlice("preferences");
   const [custom, setCustom] = useState(false);
   return (
     <>
@@ -781,7 +444,7 @@ function SchedulingSettings() {
       />
       <TogglePreference
         name="autoStart"
-        title="Start Movie Box at sign-in"
+        title="Start MoviBox at sign-in"
         description="Resume scheduled checks after you sign in to this device."
       />
       <TogglePreference
@@ -821,10 +484,10 @@ function SchedulingSettings() {
   );
 }
 function AppearanceSettings() {
-  const { preferences: p } = useDemo();
+  const p = useSlice("preferences");
   return (
     <>
-      <Intro title="Appearance" description="Your color, with the same compact Movie Box layout." />
+      <Intro title="Appearance" description="Your color, with the same compact MoviBox layout." />
       <SelectPreference
         name="theme"
         title="Theme"
@@ -833,7 +496,7 @@ function AppearanceSettings() {
       />
       <SettingRow title="Accent color" description="Used for actions and selection.">
         <div className="accent-choice">
-          {["#F08B64", "#83AFF0", "#B69BDC", "#76C792"].map((color) => (
+          {["#D2F34C", "#F08B64", "#83AFF0", "#B69BDC", "#76C792"].map((color) => (
             <button
               key={color}
               type="button"
@@ -867,6 +530,14 @@ function AppearanceSettings() {
         description="Adjust component corners without changing the layout."
         options={["6", "10", "14"]}
       />
+      <SettingRow title="Icon style" description="Choose how icons are drawn across the app.">
+        <Choice
+          label="Icon style"
+          value={p.iconStyle ?? "Regular"}
+          options={[...iconStyles]}
+          onChange={(v) => preference("iconStyle", v)}
+        />
+      </SettingRow>
       <TogglePreference
         name="glass"
         title="Translucent surfaces"
@@ -879,7 +550,7 @@ function AppearanceSettings() {
       />
       <TogglePreference
         name="customCursor"
-        title="Movie Box cursor"
+        title="MoviBox cursor"
         description="Use filled cursors that follow your theme. Resize cursors stay standard."
       />
       <SelectPreference
@@ -905,6 +576,7 @@ function AppearanceSettings() {
                     "shadows",
                     "motion",
                     "customCursor",
+                    "iconStyle",
                   ].map((k) => [k, defaultPreferences[k as keyof Preferences]]),
                 ),
               },
@@ -919,7 +591,7 @@ function AppearanceSettings() {
   );
 }
 function ShortcutSettings() {
-  const { preferences: p } = useDemo();
+  const p = useSlice("preferences");
   const [capture, setCapture] = useState<string | null>(null);
   const [binding, setBinding] = useState("");
   const [conflict, setConflict] = useState("");
@@ -1044,63 +716,6 @@ function ShortcutSettings() {
     </>
   );
 }
-function NotificationSettings() {
-  return (
-    <>
-      <Intro title="Notifications" description="Choose what deserves your attention." />
-      <TogglePreference
-        name="notifications"
-        title="Enable notifications"
-        description="The preview uses in-app announcements only."
-      />
-      <TogglePreference
-        name="notifyComplete"
-        title="Download completed"
-        description="Tell me when a movie or series finishes downloading."
-      />
-      <TogglePreference
-        name="notifyError"
-        title="Download or provider error"
-        description="Notify me when a job needs action after retrying."
-      />
-      <TogglePreference
-        name="notifyMatch"
-        title="Monitoring found a match"
-        description="Notify me when a rule adds a new download."
-      />
-      <TogglePreference
-        name="notifyTitles"
-        title="Show title names"
-        description="Include movie and series names in system notifications."
-      />
-      <TogglePreference
-        name="notifySound"
-        title="Play a sound"
-        description="Use a short sound with important notifications."
-      />
-      <SelectPreference
-        name="quietHours"
-        title="Quiet hours"
-        description="Keep notifications silent during this window."
-        options={["Off", "22:00–08:00", "23:00–07:00"]}
-      />
-      <ActionGroup>
-        <Button variant="ghost" onClick={() => demoHandoff("Open system notification settings")}>
-          System notification settings
-        </Button>
-        <Button
-          onClick={() =>
-            native
-              ? void runBackend("notification.test").catch(() => {})
-              : notify("Test notification · your demo download is complete.")
-          }
-        >
-          Send test notification
-        </Button>
-      </ActionGroup>
-    </>
-  );
-}
 async function exportReport(includePaths: boolean) {
   if (native) {
     try {
@@ -1120,7 +735,7 @@ async function exportReport(includePaths: boolean) {
     return;
   }
   const report = {
-    product: "Movie Box",
+    product: "MoviBox",
     version: `${__APP_VERSION__}-ui-preview`,
     mode: "demo",
     timestamp: new Date().toISOString(),
@@ -1143,7 +758,8 @@ async function exportReport(includePaths: boolean) {
   notify("Report exported locally. Nothing was sent.");
 }
 function AboutSettings() {
-  const { scenario, preferences } = useDemo();
+  const scenario = useSlice("scenario");
+  const preferences = useSlice("preferences");
   const [modal, setModal] = useState<"logs" | "export" | "licenses" | "tray" | null>(null);
   const [quit, setQuit] = useState(false);
   const [paths, setPaths] = useState(false);
@@ -1157,7 +773,7 @@ function AboutSettings() {
       <div className="about-identity">
         <BrandMark />
         <div>
-          <h3>Movie Box</h3>
+          <h3>MoviBox</h3>
           <p>
             Desktop app · {__APP_VERSION__}
             {!native && " UI preview"}
@@ -1200,7 +816,7 @@ function AboutSettings() {
                 return;
               }
               await navigator.clipboard.writeText(
-                `Movie Box ${__APP_VERSION__} UI preview\nProvider: demo adapter\nDownload engine and scheduler: not connected\nLibrary folder: not verified\nCredentials and paths excluded.`,
+                `MoviBox ${__APP_VERSION__} UI preview\nProvider: demo adapter\nDownload engine and scheduler: not connected\nLibrary folder: not verified\nCredentials and paths excluded.`,
               );
               notify("Diagnostics copied. Credentials and paths excluded.");
             } catch {
@@ -1280,7 +896,7 @@ function AboutSettings() {
               modal === "export"
                 ? "Export diagnostics"
                 : modal === "tray"
-                  ? "Movie Box menu bar"
+                  ? "MoviBox menu bar"
                   : "Open-source licenses"
             }
             onClose={() => setModal(null)}
@@ -1306,7 +922,7 @@ function AboutSettings() {
                     navigate("discover");
                   }}
                 >
-                  Open Movie Box
+                  Open MoviBox
                 </Button>
                 <Button
                   onClick={() => {
@@ -1329,7 +945,7 @@ function AboutSettings() {
                 >
                   Settings
                 </Button>
-                <Button onClick={() => setQuit(true)}>Quit Movie Box…</Button>
+                <Button onClick={() => setQuit(true)}>Quit MoviBox…</Button>
               </div>
             ) : modal === "export" ? (
               <>
@@ -1366,7 +982,7 @@ function AboutSettings() {
                   <Banner title={license}>
                     <pre className="license-text">
                       {licenseTexts[license.split(" · ")[0] as keyof typeof licenseTexts] ??
-                        "Movie Box adapts the owned blackridder22UI component patterns, distributed from your local source library. Base UI supplies interaction behavior; Paper supplies Movie Box styles."}
+                        "MoviBox adapts the owned blackridder22UI component patterns, distributed from your local source library. Base UI supplies interaction behavior; Paper supplies MoviBox styles."}
                     </pre>
                   </Banner>
                 )}
@@ -1379,7 +995,7 @@ function AboutSettings() {
         {quit && (
           <Confirm
             key="Confirm"
-            title="Quit Movie Box?"
+            title="Quit MoviBox?"
             description="The desktop app stops downloads and scheduled checks when it quits. This preview pauses demo transfers and leaves the browser open."
             confirm="Simulate quit"
             onClose={() => setQuit(false)}

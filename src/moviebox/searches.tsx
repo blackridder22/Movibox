@@ -3,12 +3,13 @@ import { BundleReview } from "./bridge";
 import { mediaById } from "./model";
 import { RuleForm } from "./monitoring";
 import { navigate } from "./routing";
-import { runBackend, useDemo } from "./store";
+import { runBackend, useSlice } from "./store";
 import { ActionGroup, Button } from "./ui";
 import type { SearchTask } from "./types";
 
 export function SearchTasks() {
-  const { searches = [], preferences } = useDemo();
+  const searches = useSlice("searches") ?? [];
+  const preferences = useSlice("preferences");
   const [review, setReview] = useState<SearchTask>();
   const [monitor, setMonitor] = useState<{ id: string; episodes: number[]; season: number }>();
   if (!searches.length) return null;

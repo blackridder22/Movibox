@@ -1,0 +1,72 @@
+/* The "What to download" question of a series monitor: three answers, each with what it does. */
+.scope-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.scope-choice > strong {
+  color: var(--label);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.scope-choice > small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+.scope-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: background-color var(--motion-fast) ease;
+}
+.scope-option:hover {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.scope-option[aria-checked="true"] {
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-ink) 40%, transparent);
+}
+.scope-option > i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--subtle);
+}
+.scope-option[aria-checked="true"] > i {
+  box-shadow: inset 0 0 0 4px var(--primary-ink);
+}
+.scope-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.scope-option b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.scope-option small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+.modal-body > .form-hint {
+  margin-top: -10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 17px;
+}

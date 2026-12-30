@@ -19,14 +19,17 @@ import { Library } from "./library";
 import { Settings } from "./settings";
 import { FeedbackDialog } from "./feedback";
 import { Setup } from "./setup";
+import { SearchPalette } from "./search-palette";
 import { navigate, useRoute } from "./routing";
-import { notify, updateDemo, useDemo } from "./store";
+import { notify, updateDemo, useSlice } from "./store";
 import { Confirm, Notices } from "./ui";
 import type { Page, Rule } from "./types";
 import { createCursorController } from "./cursors";
 import { WindowChrome } from "./window-chrome";
+import { IconStyleProvider } from "./icons";
 import { invoke } from "@tauri-apps/api/core";
 export function MovieBox() {
+  const preferences = useSlice("preferences");
   const [ready, setReady] = useState(!native);
   const [error, setError] = useState("");
   const start = () => {
@@ -42,32 +45,33 @@ export function MovieBox() {
   }, []);
   return (
     <MotionProvider>
-      <div className={native ? "desktop-window" : "browser-window"}>
-        <WindowChrome />
-        <div className="window-body">
-          {ready ? (
-            <MovieBoxContent />
-          ) : (
-            <Empty
-              title={error ? "Backend unavailable" : "Opening Movie Box…"}
-              description={error || "Loading your saved workspace."}
-            >
-              {error && <Button onClick={start}>Retry</Button>}
-            </Empty>
-          )}
+      <IconStyleProvider style={preferences.iconStyle}>
+        <div className={native ? "desktop-window" : "browser-window"}>
+          <WindowChrome />
+          <div className="window-body">
+            {ready ? (
+              <MovieBoxContent />
+            ) : (
+              <Empty
+                title={error ? "Backend unavailable" : "Opening MoviBox…"}
+                description={error || "Loading your saved workspace."}
+              >
+                {error && <Button onClick={start}>Retry</Button>}
+              </Empty>
+            )}
+          </div>
         </div>
-      </div>
+      </IconStyleProvider>
     </MotionProvider>
   );
 }
 function MovieBoxContent() {
   const { page, detail } = useRoute();
-  const state = useDemo();
-  const p = state.preferences;
+  const p = useSlice("preferences");
   const mainRef = useRef<HTMLElement>(null);
   const { instant, reduced } = useMotionPolicy();
   const transition = useMotionTransition("surface", true);
-  usePageMotion(mainRef, `${page}/${detail ?? ""}`);
+  usePageMotion(mainRef, page, detail);
   const [form, setForm] = useState<{
     mediaId: string;
     rule?: Rule;
@@ -77,6 +81,7 @@ function MovieBoxContent() {
   const [pick, setPick] = useState(false);
   const [quit, setQuit] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: light)");
     const apply = () => {
@@ -87,14 +92,14 @@ function MovieBoxContent() {
       root.dataset.motion = p.motion;
       root.dataset.glass = String(p.glass);
       root.style.setProperty("--radius", `${p.radius}px`);
-      root.style.setProperty("--shadow", p.shadows ? "0 16px 60px #0005" : "none");
+      root.style.setProperty("--shadow", p.shadows ? "0 16px 60px #0008" : "none");
       const accent = light && p.accent.toUpperCase() === "#F08B64" ? "#AD4927" : p.accent;
       root.style.setProperty("--primary", accent);
       const rgb = accent.match(/[a-f\d]{2}/gi)?.map((h) => parseInt(h, 16) / 255) ?? [1, 1, 1];
       const luminance = rgb
         .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
         .reduce((n, v, i) => n + v * [0.2126, 0.7152, 0.0722][i]!, 0);
-      const onPrimary = luminance > 0.179 ? "#21160F" : "#FFFFFF";
+      const onPrimary = luminance > 0.179 ? "#101503" : "#FFFFFF";
       root.style.setProperty("--on-primary", onPrimary);
     };
     apply();
@@ -149,12 +154,7 @@ function MovieBoxContent() {
       if (!action) return;
       event.preventDefault();
       if (action === "Search") {
-        navigate("discover");
-        window.setTimeout(() => {
-          const input = document.getElementById("moviebox-search");
-          input?.focus();
-          input?.click();
-        }, 0);
+        setSearchOpen(true);
       } else {
         const target = action.toLowerCase() as Page;
         if (["discover", "downloads", "monitoring", "library", "settings"].includes(target))
@@ -172,7 +172,12 @@ function MovieBoxContent() {
         <Setup />
       ) : (
         <div className="app">
-          <Sidebar page={page} onFeedback={() => setFeedbackOpen(true)} />
+          <Sidebar
+            page={page}
+            detail={detail}
+            onFeedback={() => setFeedbackOpen(true)}
+            onSearch={() => setSearchOpen(true)}
+          />
           <motion.main
             ref={mainRef}
             layout={instant || reduced ? false : "position"}
@@ -181,7 +186,7 @@ function MovieBoxContent() {
             className={`main ${detail && page !== "settings" ? "with-drawer" : ""}`}
           >
             {page === "discover" ? (
-              <Discover detail={detail} onMonitor={monitor} />
+              <Discover detail={detail} onMonitor={monitor} onSearch={() => setSearchOpen(true)} />
             ) : page === "downloads" ? (
               <Downloads detail={detail} />
             ) : page === "history" ? (
@@ -228,7 +233,7 @@ function MovieBoxContent() {
         {quit && (
           <Confirm
             key="Confirm"
-            title="Quit Movie Box?"
+            title="Quit MoviBox?"
             description="In the desktop app, quitting stops downloads and scheduled checks. Your library and rules remain saved."
             confirm="Simulate quit"
             onClose={() => setQuit(false)}
@@ -246,6 +251,9 @@ function MovieBoxContent() {
       </Presence>
       <Presence>
         {feedbackOpen && <FeedbackDialog key="feedback" onClose={() => setFeedbackOpen(false)} />}
+      </Presence>
+      <Presence>
+        {searchOpen && <SearchPalette key="search" onClose={() => setSearchOpen(false)} />}
       </Presence>
       <Notices />
     </>

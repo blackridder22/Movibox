@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "./icons";
 import { backend, native } from "./backend";
-import { preference, useDemo } from "./store";
+import { preference, useSlice } from "./store";
 import { Presence } from "./motion";
 import { Banner, Button, Modal, SettingRow, Toggle } from "./ui";
 
@@ -14,7 +14,7 @@ type UpdateStatus = {
   total?: number;
 };
 export function UpdateSettings() {
-  const { preferences } = useDemo();
+  const preferences = useSlice("preferences");
   const [status, setStatus] = useState<UpdateStatus>({
     state: native ? "loading" : "preview",
     message: native ? "Reading update status…" : "Update checks are available in the desktop app.",
@@ -110,8 +110,8 @@ export function UpdateSettings() {
         {confirm && (
           <Modal
             size="form"
-            title={`Install Movie Box ${status.version}?`}
-            description="Pause downloads and monitoring rules first. Movie Box will save a recovery backup, verify the update signature, install, and restart."
+            title={`Install MoviBox ${status.version}?`}
+            description="Pause downloads and monitoring rules first. MoviBox will save a recovery backup, verify the update signature, install, and restart."
             onClose={() => {
               if (!working) setConfirm(false);
             }}

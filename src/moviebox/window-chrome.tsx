@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Maximize2, Minimize2, Minus, X } from "lucide-react";
+import { Maximize2, Minimize2, Minus, X } from "./icons";
 import { useEffect, useRef, useState } from "react";
 import { native } from "./backend";
 import { IconButton } from "./ui";

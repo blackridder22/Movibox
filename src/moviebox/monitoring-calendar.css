@@ -1,0 +1,240 @@
+.calendar,
+.calendar-weeks {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 18px;
+}
+.calendar-weeks {
+  gap: 6px;
+}
+.calendar-loading {
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.calendar-week {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.calendar-week ol {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  list-style: none;
+}
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 116px;
+  padding: 8px;
+}
+.calendar-week.free .calendar-day {
+  min-height: 44px;
+}
+.calendar-day + .calendar-day {
+  box-shadow: inset 1px 0 0 var(--hairline);
+}
+.calendar-day h3 {
+  position: relative;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.calendar-day-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.calendar-day-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 2px;
+  color: var(--subtle);
+}
+.calendar-day-date b {
+  min-width: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  color: var(--label);
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-day.today .calendar-day-date {
+  color: var(--primary-ink);
+}
+.calendar-day.today .calendar-day-date b {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.calendar-day.past .calendar-day-date b {
+  color: var(--subtle);
+}
+.calendar-day.past .airing {
+  opacity: 0.75;
+}
+.calendar-day.past .airing:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+
+.airing {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 5px 7px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.airing:hover {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.airing .title-art {
+  flex: none;
+  width: 100%;
+  height: 46px;
+  border-radius: 6px;
+}
+.airing-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 3px;
+}
+.airing-copy > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.airing-copy strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.airing-copy .mono {
+  color: var(--label);
+  font-size: 11px;
+  line-height: 16px;
+}
+.airing-copy small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.airing.quiet strong {
+  color: var(--muted);
+}
+.airing-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 3px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 15px;
+}
+
+/* Seven columns stop being readable here, so the same days become an agenda list. */
+@container monitoring (max-width: 860px) {
+  .calendar-weeks {
+    gap: 14px;
+  }
+  .calendar-week .group-label,
+  .calendar-week.free,
+  .calendar-day.free {
+    display: none;
+  }
+  .calendar-week ol {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    background: none;
+    box-shadow: none;
+  }
+  .calendar-day {
+    min-height: 0;
+    gap: 2px;
+    padding: 0;
+  }
+  .calendar-day + .calendar-day {
+    box-shadow: none;
+  }
+  .calendar-day h3 {
+    padding: 0 12px 5px;
+    color: var(--subtle);
+  }
+  .calendar-day.today h3 {
+    color: var(--primary-ink);
+  }
+  .calendar-day-name {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .calendar-day-date {
+    display: none;
+  }
+  .airing {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: none;
+    box-shadow: none;
+  }
+  .airing:hover {
+    background: color-mix(in srgb, var(--text) 4%, transparent);
+  }
+  .airing .title-art {
+    width: 78px;
+    height: 44px;
+  }
+  .airing-copy {
+    display: grid;
+    flex: 1;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: baseline;
+  }
+  .airing-copy strong {
+    grid-column: 1 / -1;
+    font-size: 13.5px;
+    line-height: 20px;
+  }
+  .airing-state {
+    flex: none;
+    font-size: 12px;
+  }
+}
+@container monitoring (max-width: 420px) {
+  .airing {
+    flex-wrap: wrap;
+  }
+  .airing-state {
+    width: 100%;
+  }
+}

@@ -1,4 +1,7 @@
 import catalogData from "./catalog.json" with { type: "json" };
+import { demoMonitoring } from "./monitoring-demo.ts";
+import { demoNotifications } from "./notification-demo.ts";
+import { demoSubtitleTasks } from "./subtitle-demo.ts";
 import type { DemoState, Job, JobStatus, Media, Preferences, Rule } from "./types";
 const nativeRuntime = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 export const catalog = (nativeRuntime ? [] : catalogData) as Media[];
@@ -71,8 +74,9 @@ export const defaultPreferences: Preferences = {
   background: true,
   catchUp: true,
   sidebarCollapsed: false,
+  iconStyle: "Regular",
   theme: "Dark",
-  accent: "#F08B64",
+  accent: "#D2F34C",
   density: "Compact",
   radius: "10",
   glass: false,
@@ -81,7 +85,8 @@ export const defaultPreferences: Preferences = {
   notifications: true,
   notifyComplete: true,
   notifyError: true,
-  notifyMatch: true,
+  notifyMatch: false,
+  notifyStale: true,
   notifyTitles: true,
   notifySound: false,
   quietHours: "Off",
@@ -95,6 +100,30 @@ export const defaultPreferences: Preferences = {
   },
   setupComplete: true,
 };
+/** A library file at 1080p, watched for a 4K copy. The third rule, so the sidebar shows it. */
+const demoUpgrade = (): Rule => ({
+  id: "rule-grand-budapest",
+  mediaId: "grand-budapest",
+  name: mediaById("grand-budapest").title,
+  quality: "4K or better",
+  upgrade: true,
+  upgradeFound: true,
+  language: "English",
+  frequency: "6 hours",
+  cron: "0 */6 * * *",
+  timezone: "America/Anchorage",
+  window: "Any time",
+  destination: "Movies",
+  skipExisting: true,
+  future: false,
+  season: 1,
+  status: "active",
+  result: "Upgrade found · preview only, nothing is downloaded",
+  history: [
+    "Today, 09:00 · Upgrade found · preview only, nothing is downloaded",
+    "Yesterday, 21:00 · No 4K release yet",
+  ],
+});
 export function createDemoState(): DemoState {
   const now = Date.now();
   const specs: [string, JobStatus, number, number, number, string][] = [
@@ -105,10 +134,12 @@ export function createDemoState(): DemoState {
     ["blade-runner-2049", "failed", 0, 24.6, 0, "4K · Blu-ray · English"],
     ["past-lives", "completed", 100, 6.2, 0, "1080p · WEB-DL · English"],
   ];
-  return {
+  return demoMonitoring({
     version: 1,
     scenario: "normal",
     preferences: structuredClone(defaultPreferences),
+    notifications: demoNotifications(now),
+    subtitleTasks: demoSubtitleTasks(now),
     recentSearches: [
       {
         id: "title:severance",
@@ -124,7 +155,16 @@ export function createDemoState(): DemoState {
         searchedAt: now - 2 * 60 * 60 * 1000,
       },
     ],
-    watchStates: [],
+    watchStates: [
+      {
+        mediaId: "severance",
+        episodes: [
+          { season: 1, episode: 1, watchedAt: now - 26 * 60 * 60 * 1000 },
+          { season: 1, episode: 2, watchedAt: now - 25 * 60 * 60 * 1000 },
+        ],
+        updatedAt: now - 25 * 60 * 60 * 1000,
+      },
+    ],
     jobs: specs.map(([mediaId, status, progress, size, speed, quality]) => ({
       id: `job-${mediaId}`,
       mediaId,
@@ -220,35 +260,38 @@ export function createDemoState(): DemoState {
         events: ["error · Source link expired", "info · Retry remains available in Downloads"],
       },
     ],
-    rules: ["interstellar", "severance", "silo", "foundation", "dune", "dark"].map(
-      (mediaId, i) => ({
-        id: `rule-${mediaId}`,
-        mediaId,
-        name: mediaById(mediaId).title,
-        quality: i === 1 || i === 3 ? "1080p+" : "4K",
-        language: i === 5 ? "German" : "English",
-        frequency: "6 hours",
-        cron: "0 */6 * * *",
-        timezone: "America/Anchorage",
-        window: "Any time",
-        destination: "Movies",
-        skipExisting: true,
-        future: mediaById(mediaId).kind === "series",
-        season: 1,
-        status: i === 2 ? "paused" : i === 3 ? "error" : i === 4 ? "complete" : "active",
-        result: [
-          "No quality match yet",
-          "Watching for new episodes",
-          "Paused by you",
-          "Provider needs reconnecting",
-          "Downloaded successfully",
-          "No source for 2 episodes",
-        ][i]!,
-        history: [
-          "Today, 09:00 · No new matching sources",
-          "Yesterday, 21:00 · Existing files skipped",
-        ],
-      }),
+    rules: ["interstellar", "severance", "silo", "foundation", "dune", "dark"].flatMap<Rule>(
+      (mediaId, i) => [
+        ...(i === 2 ? [demoUpgrade()] : []),
+        {
+          id: `rule-${mediaId}`,
+          mediaId,
+          name: mediaById(mediaId).title,
+          quality: i === 1 || i === 3 ? "1080p+" : "4K",
+          language: i === 5 ? "German" : "English",
+          frequency: "6 hours",
+          cron: "0 */6 * * *",
+          timezone: "America/Anchorage",
+          window: "Any time",
+          destination: "Movies",
+          skipExisting: true,
+          future: mediaById(mediaId).kind === "series",
+          season: 1,
+          status: i === 2 ? "paused" : i === 3 ? "error" : i === 4 ? "complete" : "active",
+          result: [
+            "No quality match yet",
+            "Watching for new episodes",
+            "Paused by you",
+            "Provider needs reconnecting",
+            "Downloaded successfully",
+            "No source for 2 episodes",
+          ][i]!,
+          history: [
+            "Today, 09:00 · No new matching sources",
+            "Yesterday, 21:00 · Existing files skipped",
+          ],
+        },
+      ],
     ),
     library: [
       "interstellar",
@@ -273,8 +316,22 @@ export function createDemoState(): DemoState {
             : [],
       season: 1,
       path: `${mediaById(mediaId).kind === "series" ? "Series" : "Movies"}/${mediaById(mediaId).title} (${mediaById(mediaId).year})`,
+      // One finished upgrade whose older file is still on disk.
+      ...(mediaId === "the-batman" && {
+        olderFiles: [
+          {
+            id: "file-the-batman-1080p",
+            mediaId,
+            quality: "1080p",
+            size: 9.2,
+            episodes: [],
+            season: 1,
+            path: "Movies/The Batman (2022)/The Batman (2022) 1080p.mkv",
+          },
+        ],
+      }),
     })),
-  };
+  });
 }
 export function enqueue(
   state: DemoState,

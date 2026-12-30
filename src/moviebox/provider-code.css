@@ -1,0 +1,123 @@
+/* Connect TorBox with a sign-in code: the code, where to type it, and what is happening. */
+.sign-in-ways {
+  display: flex;
+  min-width: 0;
+}
+.launch-body > .sign-in-ways {
+  margin-top: 16px;
+}
+.sign-in-code {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.launch-body > .sign-in-code {
+  margin-top: 12px;
+}
+/* While a code is on screen the setup card drops its reminder list, so the step's button stays
+   in view on a small window. */
+.launch-body:has(> .sign-in-code[data-phase="waiting"]) > .launch-uses {
+  display: none;
+}
+.sign-in-code[data-phase="waiting"] {
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px var(--primary-line);
+}
+.sign-in-code-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 20px;
+  font-weight: 550;
+  color: var(--label);
+}
+.sign-in-code-left {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sign-in-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* Large, and selectable so it can also be copied by hand. */
+.sign-in-code-digits {
+  font-size: 38px;
+  line-height: 44px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* The gap between the groups is spacing, not a character, so a selection copies the bare code. */
+.sign-in-code-digits b {
+  font-weight: inherit;
+}
+.sign-in-code-digits b + b {
+  margin-left: 0.32em;
+}
+.sign-in-code-digits .sr-only {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sign-in-code-where {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+.sign-in-code-where b {
+  font-weight: 600;
+  color: var(--text);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sign-in-code-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.sign-in-code[data-phase="waiting"] .sign-in-code-foot {
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.sign-in-code-status {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--label);
+}
+.sign-in-code-status > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.sign-in-code-status > .dot {
+  margin-top: 6.5px;
+}
+.sign-in-code[data-phase="connected"] .sign-in-code-status > svg {
+  color: var(--primary-ink);
+}
+.sign-in-code-status[data-tone="notice"] > svg {
+  color: var(--warning);
+}
+.sign-in-code-status[data-tone="error"] {
+  color: var(--error);
+}

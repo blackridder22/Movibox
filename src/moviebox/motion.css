@@ -5,60 +5,85 @@
   --motion-fast: 120ms;
   --motion-popup: 180ms;
   --motion-surface: 220ms;
+  --motion-slow: 260ms;
 }
 
-.sidebar-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.sidebar .sidebar-toggle {
-  width: 100%;
-}
 .sidebar.sidebar-collapsed {
-  width: 68px;
-  padding-inline: 10px;
+  width: 56px;
+  padding-inline: 8px;
 }
 .sidebar-collapsed .brand {
-  padding: 0;
-  justify-content: center;
+  flex-direction: column;
+  height: auto;
+  gap: 8px;
+  padding: 6px 0 4px;
 }
-.sidebar-collapsed .brand > span,
-.sidebar-collapsed .nav-item > span {
+.sidebar-collapsed .brand-word,
+.sidebar-collapsed .nav-item > span,
+.sidebar-collapsed .nav-item .count,
+.sidebar-collapsed .sidebar-monitors,
+.sidebar-collapsed .sidebar-search > :not(svg) {
   display: none;
 }
-.sidebar-collapsed .nav-item {
-  justify-content: center;
+/* Every control in the rail is the same centred square. */
+.sidebar-collapsed :is(.nav-item, .sidebar-search, .sidebar-toggle, .provider-status) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-inline: auto;
   padding: 0;
+  border-radius: 9px;
 }
-.sidebar-collapsed .provider-mini {
-  width: 100%;
+.sidebar-collapsed :is(.sidebar-search, .provider-status) {
+  background: none;
+  box-shadow: none;
+  color: var(--label);
+}
+.sidebar-collapsed :is(.sidebar-search, .provider-status):hover {
+  background: var(--well);
+  color: var(--text);
+}
+.sidebar-collapsed .sidebar-search {
+  margin-bottom: 6px;
+}
+.sidebar-collapsed .provider-status {
+  margin-block: auto 2px;
+}
+/* A dot stands in for the count while something is downloading. */
+.sidebar-collapsed .nav-item .count.live,
+.sidebar-collapsed .provider-status > .dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: block;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 50%;
+}
+.sidebar-collapsed .nav-item .count.live {
+  background: var(--primary-ink);
+  font-size: 0;
+}
+.sidebar-collapsed .sidebar-foot {
+  flex-direction: column;
+  gap: 2px;
+}
+.sidebar-collapsed .sidebar-foot > .nav-item {
+  flex: none;
 }
 .sidebar.sidebar-mobile {
   position: fixed;
-  inset: 0 auto 0 0;
-  width: 208px;
+  inset: calc(var(--window-titlebar-height, 0px) + 8px) auto 8px 8px;
+  width: 236px;
   z-index: 101;
-  padding: 28px 16px 20px;
+  padding: 10px;
   outline: none;
   transition:
     transform var(--motion-surface) var(--ease-drawer),
     opacity var(--motion-surface) var(--ease-out);
-}
-.sidebar-mobile .brand {
-  justify-content: flex-start;
-  padding: 0 8px;
-}
-.sidebar-mobile .brand > span,
-.sidebar.sidebar-mobile .nav-item > span {
-  display: inline;
-}
-.sidebar-mobile .nav-item {
-  justify-content: flex-start;
-  padding: 0 12px;
-}
-.sidebar-mobile .provider-status {
-  display: flex;
 }
 .sidebar-mobile[data-starting-style],
 .sidebar-mobile[data-ending-style] {
@@ -69,10 +94,10 @@
   z-index: 140;
 }
 .tooltip {
-  padding: 6px 10px;
+  padding: 5px 9px;
   border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--raised);
+  border-radius: 8px;
+  background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow);
   font-size: 12px;
@@ -95,16 +120,61 @@
 .choice,
 .tabs button,
 .checkbox,
-.sidebar-toggle {
+.sidebar-toggle,
+.nav-item,
+.sidebar-search,
+.chip {
   transition:
     transform var(--motion-fast) var(--ease-out),
-    opacity var(--motion-fast) ease;
+    opacity var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    color var(--motion-fast) ease,
+    filter var(--motion-fast) ease;
 }
 :root[data-motion-input="pointer"]
-  :is(.button, .choice, .tabs button, .checkbox, .sidebar-toggle):active:not(:disabled):not(
-    [data-disabled]
-  ) {
+  :is(
+    .button,
+    .choice,
+    .tabs button,
+    .checkbox,
+    .sidebar-toggle,
+    .nav-item,
+    .sidebar-search,
+    .chip
+  ):active:not(:disabled):not([data-disabled]) {
   transform: scale(0.97);
+}
+
+/* Entrances move with transform and opacity only; the shell never animates. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.enter {
+  animation: rise var(--motion-slow) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.swap {
+  animation: rise var(--motion-popup) var(--ease-out) both;
+}
+:root[data-motion-input="keyboard"] :is(.enter, .swap, .palette) {
+  animation: none;
 }
 .switch-thumb {
   transition: transform var(--motion-fast) var(--ease-out);
@@ -142,12 +212,6 @@
 .toast[data-exiting="true"] {
   pointer-events: none;
 }
-.setup-content {
-  transition: opacity var(--motion-fast) var(--ease-out);
-  @starting-style {
-    opacity: 0.35;
-  }
-}
 .modal-layer:has(.modal[data-ending-style]) {
   pointer-events: none;
 }
@@ -157,7 +221,16 @@
     --motion-popup: 120ms;
     --motion-surface: 120ms;
   }
-  :is(.button, .choice, .tabs button, .checkbox, .sidebar-toggle):active,
+  :is(
+    .button,
+    .choice,
+    .tabs button,
+    .checkbox,
+    .sidebar-toggle,
+    .nav-item,
+    .sidebar-search,
+    .chip
+  ):active,
   :is(.choice-menu, .popover, .modal, .tooltip, .sidebar-mobile)[data-starting-style],
   :is(.choice-menu, .popover, .modal, .tooltip, .sidebar-mobile)[data-ending-style] {
     transform: none !important;
@@ -170,7 +243,17 @@
   --motion-popup: 120ms;
   --motion-surface: 120ms;
 }
-:root[data-motion="Reduce"] :is(.button, .choice, .tabs button, .checkbox, .sidebar-toggle):active,
+:root[data-motion="Reduce"]
+  :is(
+    .button,
+    .choice,
+    .tabs button,
+    .checkbox,
+    .sidebar-toggle,
+    .nav-item,
+    .sidebar-search,
+    .chip
+  ):active,
 :root[data-motion="Reduce"]
   :is(.choice-menu, .popover, .modal, .tooltip, .sidebar-mobile)[data-starting-style],
 :root[data-motion="Reduce"]

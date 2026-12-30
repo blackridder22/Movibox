@@ -6,25 +6,58 @@ import {
   Compass,
   Download,
   History,
-  Clock3,
   Library,
-  Settings,
   MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
-} from "lucide-react";
-import { Brand } from "./setup";
-import { preference, useDemo } from "./store";
+  Monitor,
+  PanelLeft,
+  Plug,
+  Search,
+  Settings,
+} from "./icons";
+import { BrandMark } from "./brand";
+import { mediaById } from "./model";
+import { hasUpgrade, ruleGroup } from "./monitoring-rules";
+import { NotificationBell } from "./notification-center";
+import { scopeMark } from "./monitoring-scope";
+import { preference, useSlice } from "./store";
 import { navigate } from "./routing";
-import type { Page } from "./types";
+import { upgradeLabel } from "./upgrades";
+import type { Page, Rule } from "./types";
 
 const navigation = [
   { page: "discover", label: "Discover", icon: Compass },
   { page: "downloads", label: "Downloads", icon: Download },
-  { page: "history", label: "History", icon: History },
-  { page: "monitoring", label: "Monitoring", icon: Clock3 },
+  { page: "monitoring", label: "Monitoring", icon: Monitor },
   { page: "library", label: "Library", icon: Library },
+  { page: "history", label: "History", icon: History },
 ] as const;
+
+const queueStatuses = ["active", "queued", "paused", "failed", "preparing", "scheduled"];
+
+// The short note beside each monitor: what it watches and where it stands.
+function monitorNote(rule: Rule) {
+  const scope = rule.upgrade
+    ? upgradeLabel(rule)
+    : mediaById(rule.mediaId).kind === "series"
+      ? scopeMark(rule)
+      : rule.quality.split(" ")[0];
+  const group = ruleGroup(rule);
+  if (group === "needs") return "Action needed";
+  if (group === "complete") return "Complete";
+  if (group === "paused") return `${scope} · paused`;
+  if (rule.running) return "Checking…";
+  if (rule.upgrade) return hasUpgrade(rule) ? "Upgrade found" : scope;
+  if (group === "downloading") return `${scope} · downloading`;
+  if (native && rule.nextCheckAt) {
+    const next = new Date(rule.nextCheckAt);
+    const sameDay = next.toDateString() === new Date().toDateString();
+    return `${scope} · ${next.toLocaleString(
+      [],
+      sameDay ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short" },
+    )}`;
+  }
+  return `${scope} · watching`;
+}
 
 function NavHint({
   label,
@@ -49,144 +82,191 @@ function NavHint({
 
 function SidebarContent({
   page,
+  detail,
   compact,
   onToggle,
   onNavigate,
   onFeedback,
+  onSearch,
   toggleRef,
 }: {
   page: Page;
+  detail?: string;
   compact: boolean;
   onToggle: () => void;
   onNavigate: () => void;
   onFeedback: () => void;
+  onSearch: () => void;
   toggleRef?: React.RefObject<HTMLButtonElement | null>;
 }) {
-  const state = useDemo();
-  const provider = state.preferences.defaultProvider === "realdebrid" ? "Real-Debrid" : "TorBox";
+  const preferences = useSlice("preferences");
+  const jobs = useSlice("jobs");
+  const rules = useSlice("rules");
+  const provider = preferences.defaultProvider === "realdebrid" ? "Real-Debrid" : "TorBox";
+  const connected = !native || !!preferences.provider;
+  const active = jobs.filter((j) => j.status === "active");
+  const queued = jobs.filter((j) => queueStatuses.includes(j.status)).length;
+  const speed = active.reduce((total, job) => total + job.speed, 0);
+  const progress = active.length
+    ? active.reduce((total, job) => total + job.progress, 0) / active.length
+    : 0;
+  const providerState = native ? (connected ? "Connected" : "Not connected") : "Demo";
+  const providerLabel = `${provider} · ${providerState}`;
+  const toggleLabel = compact ? "Expand sidebar" : "Collapse sidebar";
   return (
     <>
-      <Brand />
-      <nav aria-label="Main navigation">
-        {navigation.map(({ page: target, label, icon: Icon }) => (
-          <NavHint key={target} label={label} compact={compact}>
-            <a
-              aria-label={label}
-              href={`#/${target}`}
-              onClick={onNavigate}
-              className={`nav-item ${page === target ? "selected" : ""}`}
-              aria-current={page === target ? "page" : undefined}
-            >
-              <Icon size={18} />
-              <span>{label}</span>
-              {target === "downloads" && (
-                <span className="count">
-                  {
-                    state.jobs.filter((j) =>
-                      ["active", "queued", "paused", "failed", "preparing", "scheduled"].includes(
-                        j.status,
-                      ),
-                    ).length
-                  }
-                </span>
-              )}
-              {target === "monitoring" && <span className="count">{state.rules.length}</span>}
-            </a>
-          </NavHint>
-        ))}
-      </nav>
-      <div className="sidebar-bottom">
-        <NavHint
-          label={
-            native
-              ? state.preferences.provider
-                ? `${provider} connected`
-                : `${provider} not connected`
-              : "TorBox · Demo — no live downloads"
-          }
-          compact={compact}
-        >
+      <div className="brand">
+        <span className="brand-tile">
+          <BrandMark />
+        </span>
+        <span className="brand-word">MoviBox</span>
+        <NavHint label={toggleLabel} compact>
           <button
-            className={compact ? "nav-item provider-mini" : "provider-status"}
-            aria-label={
-              native
-                ? state.preferences.provider
-                  ? `${provider} connected`
-                  : `${provider} not connected`
-                : "TorBox · Demo — no live downloads"
-            }
-            onClick={() => {
-              navigate("settings", "About & diagnostics");
-              onNavigate();
-            }}
+            ref={toggleRef}
+            className="sidebar-toggle"
+            aria-label={toggleLabel}
+            aria-expanded={!compact}
+            onClick={onToggle}
           >
-            {compact ? (
-              <i className="dot" aria-hidden="true" />
-            ) : (
-              <>
-                <strong>
-                  <span className="dot" />
-                  {native
-                    ? state.preferences.provider
-                      ? `${provider} · Connected`
-                      : `${provider} · Not connected`
-                    : "TorBox · Demo"}
-                </strong>
-                <small>
-                  {native
-                    ? `${state.jobs.filter((j) => j.status === "active").length} active downloads`
-                    : "No live downloads."}
-                </small>
-              </>
-            )}
+            <PanelLeft size={16} />
           </button>
         </NavHint>
-        <div className="sidebar-actions">
-          <NavHint label="Give feedback" compact={compact}>
-            <button
-              className="nav-item"
-              aria-label="Give feedback"
-              onClick={() => {
-                onNavigate();
-                onFeedback();
-              }}
-            >
-              <MessageSquare size={18} />
-              <span>Feedback</span>
-            </button>
-          </NavHint>
-          <NavHint label="Settings" compact={compact}>
+      </div>
+      <NavHint label="Search" compact={compact}>
+        <button
+          className="sidebar-search"
+          aria-label="Search movies and series"
+          onClick={() => {
+            onNavigate();
+            onSearch();
+          }}
+        >
+          <Search size={15} />
+          <span>Search</span>
+          {preferences.shortcuts.Search && <kbd>{preferences.shortcuts.Search}</kbd>}
+        </button>
+      </NavHint>
+      <nav aria-label="Main navigation">
+        {navigation.map(({ page: target, label, icon: Icon }) => {
+          const count =
+            target === "downloads" ? queued : target === "monitoring" ? rules.length : 0;
+          return (
+            // The rail has no room for a count, so its tooltip carries the number.
+            <NavHint key={target} label={count ? `${label} · ${count}` : label} compact={compact}>
+              <a
+                aria-label={label}
+                href={`#/${target}`}
+                onClick={onNavigate}
+                className={`nav-item ${page === target ? "selected" : ""}`}
+                aria-current={page === target ? "page" : undefined}
+              >
+                <Icon size={16} weight={page === target ? "fill" : undefined} />
+                <span>{label}</span>
+                {count > 0 && (
+                  <b className={`count ${target === "downloads" && active.length ? "live" : ""}`}>
+                    {count}
+                  </b>
+                )}
+              </a>
+            </NavHint>
+          );
+        })}
+      </nav>
+      {rules.length > 0 && (
+        <nav aria-label="Monitors" className="sidebar-monitors">
+          <div className="sidebar-label">Monitors</div>
+          {rules.slice(0, 4).map((rule) => (
             <a
-              aria-label="Settings"
-              href="#/settings/Providers"
+              key={rule.id}
+              href={`#/monitoring/${encodeURIComponent(rule.id)}`}
               onClick={onNavigate}
-              className={`nav-item ${page === "settings" ? "selected" : ""}`}
-              aria-current={page === "settings" ? "page" : undefined}
+              className={`monitor-item ${page === "monitoring" && detail === rule.id ? "selected" : ""}`}
             >
-              <Settings size={18} />
-              <span>Settings</span>
+              <i
+                className={`dot ${rule.status === "error" ? "warning" : rule.status === "active" ? "" : "idle"}`}
+                aria-hidden="true"
+              />
+              <span>{rule.name}</span>
+              <em>{monitorNote(rule)}</em>
             </a>
-          </NavHint>
-          <NavHint label={compact ? "Expand sidebar" : "Collapse sidebar"} compact={compact}>
-            <button
-              ref={toggleRef}
-              className="nav-item sidebar-toggle"
-              aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
-              aria-expanded={!compact}
-              onClick={onToggle}
-            >
-              {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-              <span>Collapse sidebar</span>
-            </button>
-          </NavHint>
-        </div>
+          ))}
+        </nav>
+      )}
+      <NavHint label={providerLabel} compact={compact}>
+        <button
+          className="provider-status"
+          aria-label={providerLabel}
+          onClick={() => {
+            navigate("settings", "About & diagnostics");
+            onNavigate();
+          }}
+        >
+          {compact ? (
+            <>
+              <Plug size={16} />
+              <i className={`dot ${connected ? "" : "warning"}`} aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              <span className="provider-top">
+                <i className={`dot ${connected ? "" : "warning"}`} aria-hidden="true" />
+                <strong>{provider}</strong>
+                <em className={native ? (connected ? "" : "warning") : "muted"}>{providerState}</em>
+              </span>
+              <span className="meter" aria-hidden="true">
+                <i style={{ transform: `scaleX(${progress / 100})` }} />
+              </span>
+              <span className="provider-sub">
+                <span>{active.length ? `${active.length} active` : "Idle"}</span>
+                <span>{speed > 0 ? `${speed.toFixed(1)} MB/s` : "—"}</span>
+              </span>
+            </>
+          )}
+        </button>
+      </NavHint>
+      <div className="sidebar-foot">
+        <NavHint label="Settings" compact={compact}>
+          <a
+            aria-label="Settings"
+            href="#/settings/Providers"
+            onClick={onNavigate}
+            className={`nav-item ${page === "settings" ? "selected" : ""}`}
+            aria-current={page === "settings" ? "page" : undefined}
+          >
+            <Settings size={16} weight={page === "settings" ? "fill" : undefined} />
+            <span>Settings</span>
+          </a>
+        </NavHint>
+        <NotificationBell onNavigate={onNavigate} />
+        <NavHint label="Give feedback" compact>
+          <button
+            className="sidebar-toggle"
+            aria-label="Give feedback"
+            onClick={() => {
+              onNavigate();
+              onFeedback();
+            }}
+          >
+            <MessageSquare size={16} />
+          </button>
+        </NavHint>
       </div>
     </>
   );
 }
 
-export function Sidebar({ page, onFeedback }: { page: Page; onFeedback: () => void }) {
-  const { preferences } = useDemo();
+export function Sidebar({
+  page,
+  detail,
+  onFeedback,
+  onSearch,
+}: {
+  page: Page;
+  detail?: string;
+  onFeedback: () => void;
+  onSearch: () => void;
+}) {
+  const preferences = useSlice("preferences");
   const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 760px)").matches);
   const [mobileOpen, setMobileOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -205,9 +285,11 @@ export function Sidebar({ page, onFeedback }: { page: Page; onFeedback: () => vo
       <aside className={`sidebar ${compact ? "sidebar-collapsed" : ""}`} aria-label="Sidebar">
         <SidebarContent
           page={page}
+          detail={detail}
           compact={compact}
           toggleRef={toggleRef}
           onFeedback={onFeedback}
+          onSearch={onSearch}
           onNavigate={() => setMobileOpen(false)}
           onToggle={() =>
             narrow
@@ -223,8 +305,10 @@ export function Sidebar({ page, onFeedback }: { page: Page; onFeedback: () => vo
             <Dialog.Title className="sr-only">Navigation</Dialog.Title>
             <SidebarContent
               page={page}
+              detail={detail}
               compact={false}
               onFeedback={onFeedback}
+              onSearch={onSearch}
               onToggle={() => setMobileOpen(false)}
               onNavigate={() => setMobileOpen(false)}
             />

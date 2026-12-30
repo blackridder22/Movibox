@@ -1,95 +1,162 @@
-import { SubtitleActivity, SubtitleOverview } from "./subtitle-activity";
-import { BundleHealth, FindSubtitles } from "./subtitles";
-import { SearchTasks } from "./searches";
-import { IinaButton } from "./player";
+import { useState, type CSSProperties } from "react";
 import { native } from "./backend";
-import { runBackend } from "./store";
-import { Presence } from "./motion";
-import { Fragment, useState } from "react";
-import { Folder, Pause, Play, RefreshCw } from "lucide-react";
-import { changeJob, mediaById } from "./model";
-import { navigate } from "./routing";
-import { notify, updateDemo, useDemo } from "./store";
 import {
-  Actions,
-  ActionGroup,
-  Banner,
-  Button,
-  CheckBox,
-  Confirm,
-  Drawer,
-  Empty,
-  Field,
-  FolderChoice,
-  Header,
-  IconButton,
-  Modal,
-  Tabs,
-} from "./ui";
-import type { Job, JobStatus } from "./types";
-const label = (s: JobStatus) =>
-  ({
-    active: "Active",
-    queued: "Queued",
-    paused: "Paused",
-    failed: "Failed",
-    completed: "Completed",
-    preparing: "Preparing",
-    scheduled: "Scheduled",
-    canceled: "Canceled",
-  })[s];
-function statusText(j: Job) {
-  if (native) {
-    if (j.status === "active") return `${j.progress.toFixed(1)}% · ${j.speed} MB/s`;
-    if (j.status === "failed") return j.error || "Transfer failed";
-    if (j.status === "preparing" && j.cloud)
-      return `${j.cloud.provider}: ${j.cloud.message}${j.cloud.phase === "cloud_downloading" ? ` · ${j.cloud.progress.toFixed(1)}%` : ""}`;
-    return {
-      queued: "Waiting for a transfer slot",
-      preparing: "Preparing source",
-      scheduled: "Waiting for download window",
-      paused: "Paused",
-      completed: "Saved to disk",
-      canceled: "Canceled",
-    }[j.status];
-  }
-  if (j.status === "active")
-    return j.episodes.length
-      ? `Episode 3 of ${j.episodes.length} · ${j.speed} MB/s`
-      : `${j.progress}% · ${j.speed} MB/s · 5 min left`;
-  return {
-    queued: "Queued · starts when a slot opens",
-    paused: `Paused · ${j.progress}% downloaded`,
-    failed: "Failed · source link expired",
-    completed: "Completed · saved to Movies",
-    preparing: "Preparing source · waiting for TorBox",
-    scheduled: "Scheduled · waiting for download window",
-    canceled: "Canceled",
-  }[j.status];
+  useDiskSpace,
+  useSpeedReadings,
+  type DiskSpace,
+  type SpeedReading,
+} from "./download-readings";
+import { primaryAction, queueOrder, statusLabel } from "./download-status";
+import { DestinationModal, RemoveConfirm, RetryConfirm } from "./downloads-dialogs";
+import { DownloadInspector } from "./downloads-inspector";
+import { BundleGroup, FinishedRow, JobRow } from "./downloads-rows";
+import { Pause, Play } from "./icons";
+import { changeJob } from "./model";
+import { Presence } from "./motion";
+import { navigate } from "./routing";
+import { SearchTasks } from "./searches";
+import { GroupLabel, Meter, Pips, Spark, StageBar, Stat, Stats } from "./stage";
+import { demoHandoff, notify, runBackend, updateDemo, useSlice } from "./store";
+import { SubtitleActivity, SubtitleOverview } from "./subtitle-activity";
+import type { Bundle, Job, JobStatus, Preparation } from "./types";
+import { ActionGroup, Button, CheckBox, Drawer, Empty, Tabs, type MenuAction } from "./ui";
+import "./downloads.css";
+
+const alwaysShown: JobStatus[] = ["active", "queued", "paused", "failed"];
+const shownWhenUsed: JobStatus[] = ["preparing", "scheduled"];
+
+type Entry = { status: JobStatus; job: Job } | { status: JobStatus; bundle: Bundle; files: Job[] };
+
+/** Loose downloads by status. A season pack stays whole, listed where its busiest file belongs. */
+function groupEntries(jobs: Job[], bundles: Bundle[] = []) {
+  const placed = new Set<string>();
+  const entries = jobs.flatMap((job): Entry[] => {
+    const bundle = bundles.find((item) => item.id === job.bundleId);
+    if (!bundle) return [{ status: job.status, job }];
+    if (placed.has(bundle.id)) return [];
+    placed.add(bundle.id);
+    const files = jobs.filter((item) => item.bundleId === bundle.id);
+    const status = queueOrder.find((item) => files.some((file) => file.status === item));
+    return [{ status: status ?? job.status, bundle, files }];
+  });
+  return queueOrder
+    .map((status) => ({ status, entries: entries.filter((entry) => entry.status === status) }))
+    .filter((group) => group.entries.length);
 }
+
+function DownloadStats({
+  jobs,
+  slotLimit,
+  readings,
+  disk,
+}: {
+  jobs: Job[];
+  slotLimit: string;
+  readings: SpeedReading[];
+  disk?: DiskSpace;
+}) {
+  const active = jobs.filter((j) => j.status === "active");
+  const speed = active.reduce((n, j) => n + j.speed, 0);
+  const slots = Math.max(parseInt(slotLimit, 10) || 1, active.length);
+  const { size, remaining } = sizes(jobs);
+  const free = disk && disk.free / 1e9;
+  return (
+    <div className="download-stats">
+      <Stats>
+        <Stat label="Speed now" value={speed.toFixed(1)} unit="MB/s">
+          {readings.length > 1 && <Spark values={readings.slice(-24).map((r) => r.total)} />}
+        </Stat>
+        <Stat label="Download slots" value={active.length} unit={`of ${slots} in use`}>
+          <Pips total={slots} on={active.length} />
+        </Stat>
+        {disk && free !== undefined ? (
+          <Stat label="Disk space" value={`${free.toFixed(free < 100 ? 1 : 0)} GB`} unit="free">
+            <Meter value={1 - disk.free / disk.total} />
+          </Stat>
+        ) : (
+          <Stat
+            label="Left to download"
+            value={remaining.toFixed(1)}
+            unit={`of ${size.toFixed(1)} GB`}
+          >
+            <Meter tone="primary" value={size ? 1 - remaining / size : 0} />
+          </Stat>
+        )}
+      </Stats>
+    </div>
+  );
+}
+
+function sizes(jobs: Job[]) {
+  return {
+    size: jobs.reduce((n, j) => n + j.size, 0),
+    remaining: jobs.reduce((n, j) => n + (j.size * (100 - j.progress)) / 100, 0),
+  };
+}
+
+function Preparations({ items }: { items: Preparation[] }) {
+  if (!items.length) return null;
+  const control = (id: string, action: string) =>
+    void runBackend("bundle.wait.control", { id, action }).catch(() => {});
+  return (
+    <div className="stack">
+      {items.map((p) => (
+        <div className="settings-card" key={p.id}>
+          <div className="row">
+            <div className="spacer">
+              <strong>
+                {p.title} · Season {p.season}
+              </strong>
+              <p className={p.state === "needs_attention" ? "error" : "muted"}>{p.message}</p>
+            </div>
+            <ActionGroup>
+              <Button onClick={() => control(p.id, p.state === "waiting" ? "pause" : "retry")}>
+                {p.state === "waiting" ? "Pause" : "Resume / retry"}
+              </Button>
+              <Button onClick={() => control(p.id, "cancel")}>Cancel preparation</Button>
+            </ActionGroup>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Downloads({ detail }: { detail?: string }) {
-  const state = useDemo();
+  const allJobs = useSlice("jobs");
+  const history = useSlice("history");
+  const preferences = useSlice("preferences");
+  const scenario = useSlice("scenario");
+  const bundles = useSlice("bundles");
+  const preparations = useSlice("preparations");
   const [tab, setTab] = useState("all");
   const [collapsedBundles, setCollapsedBundles] = useState<string[]>([]);
   const [bundleBusy, setBundleBusy] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [cancel, setCancel] = useState<string[] | null>(null);
-  const [deletePartial, setDeletePartial] = useState(false);
   const [retry, setRetry] = useState<Job | null>(null);
   const [destination, setDestination] = useState<Job | null>(null);
-  const [folder, setFolder] = useState("Movies");
-  const queueJobs = state.jobs.filter((j) => !["completed", "canceled"].includes(j.status));
-  const job = queueJobs.find((j) => j.id === detail);
+  const readings = useSpeedReadings();
+  const today = new Date().toDateString();
+  const finished = history
+    .filter(
+      (entry) =>
+        entry.status === "completed" && new Date(entry.finishedAt).toDateString() === today,
+    )
+    .sort((a, b) => b.finishedAt - a.finishedAt);
+  const disk = useDiskSpace(preferences.folder, finished.length);
+  const queueJobs = allJobs.filter((j) => !["completed", "canceled"].includes(j.status));
+  // A download that finishes while it is open stays open, with its file actions.
+  const job = allJobs.find((j) => j.id === detail && j.status !== "canceled");
   const active = queueJobs.filter((j) => j.status === "active");
-  const jobs =
-    state.scenario === "empty" ? [] : queueJobs.filter((j) => tab === "all" || j.status === tab);
-  const seenGroups = new Set<string>();
-  const groupedJobs = jobs.flatMap((item) => {
-    if (!item.bundleId) return [item];
-    if (seenGroups.has(item.bundleId)) return [];
-    seenGroups.add(item.bundleId);
-    return jobs.filter((candidate) => candidate.bundleId === item.bundleId);
-  });
+  const { size, remaining } = sizes(queueJobs);
+  const empty = scenario === "empty";
+  const jobs = empty ? [] : queueJobs.filter((j) => tab === "all" || j.status === tab);
+  const groups = groupEntries(jobs, bundles);
+  const chosen = selected.filter((id) => jobs.some((j) => j.id === id));
+  const showFinished = tab === "all" && !empty && finished.length > 0;
+  const waitingForSource = preparations?.some((p) => p.state === "waiting");
+  const count = (status: JobStatus) => queueJobs.filter((j) => j.status === status).length;
   const bundleAction = async (id: string, action: string) => {
     setBundleBusy(id);
     try {
@@ -101,7 +168,12 @@ export function Downloads({ detail }: { detail?: string }) {
     }
   };
   const change = (id: string, status: JobStatus) => updateDemo((s) => changeJob(s, id, status));
-  const primaryAction = (j: Job) => {
+  const runPrimary = (j: Job) => {
+    if (j.status === "completed") {
+      if (native) void runBackend("job.reveal", { id: j.id }).catch(() => {});
+      else demoHandoff("Reveal downloaded file");
+      return;
+    }
     if (native) {
       const action =
         j.status === "active" || j.status === "preparing"
@@ -171,12 +243,16 @@ export function Downloads({ detail }: { detail?: string }) {
     });
     notify("Demo transfer completed and added to Library.");
   };
-  const items = (j: Job) => [
+  const items = (j: Job): MenuAction[] => [
     { label: "View details", run: () => navigate("downloads", j.id) },
     {
       label:
-        j.status === "active" ? "Pause" : j.status === "failed" ? "Find fresh source" : "Start now",
-      run: () => primaryAction(j),
+        primaryAction(j) === "pause"
+          ? "Pause"
+          : j.status === "failed"
+            ? "Find fresh source"
+            : "Start now",
+      run: () => runPrimary(j),
     },
     {
       label: "Move to top",
@@ -190,7 +266,6 @@ export function Downloads({ detail }: { detail?: string }) {
       label: "Change destination",
       run: () => {
         setDestination(j);
-        setFolder(j.destination);
       },
     },
     ...(!native
@@ -207,147 +282,130 @@ export function Downloads({ detail }: { detail?: string }) {
       danger: true,
     },
   ];
+  const bundleItems = (bundle: Bundle, files: Job[]): MenuAction[] => [
+    {
+      label: "Pause bundle",
+      disabled: !!bundleBusy,
+      run: () => void bundleAction(bundle.id, "pause"),
+    },
+    {
+      label: "Resume bundle",
+      disabled: !!bundleBusy,
+      run: () => void bundleAction(bundle.id, "resume"),
+    },
+    {
+      label: "Retry failed files",
+      disabled: !!bundleBusy,
+      run: () => void bundleAction(bundle.id, "retry"),
+    },
+    {
+      label: "Cancel unfinished files",
+      disabled: !!bundleBusy || files.every((item) => item.status === "completed"),
+      run: () =>
+        setCancel(files.filter((item) => item.status !== "completed").map((item) => item.id)),
+    },
+  ];
+  const pauseOrResumeAll = () => {
+    updateDemo((s) => ({
+      ...s,
+      jobs: s.jobs.map((j) =>
+        active.length && j.status === "active"
+          ? { ...j, status: "paused", speed: 0 }
+          : !active.length && j.status === "paused"
+            ? { ...j, status: "queued" }
+            : j,
+      ),
+    }));
+    notify(
+      active.length
+        ? native
+          ? "Transfers paused."
+          : "All demo transfers paused."
+        : "Paused transfers returned to the queue.",
+    );
+  };
+  const pauseSelected = () => {
+    updateDemo((s) => ({
+      ...s,
+      jobs: s.jobs.map((j) =>
+        chosen.includes(j.id) && j.status !== "completed"
+          ? { ...j, status: "paused", speed: 0 }
+          : j,
+      ),
+    }));
+    setSelected([]);
+  };
+  const row = (j: Job) => (
+    <JobRow
+      key={j.id}
+      job={j}
+      open={j.id === detail}
+      checked={selected.includes(j.id)}
+      onCheck={(checked) =>
+        setSelected((ids) => (checked ? [...ids, j.id] : ids.filter((id) => id !== j.id)))
+      }
+      onPrimary={() => runPrimary(j)}
+      onRemove={() => setCancel([j.id])}
+      items={items(j)}
+    />
+  );
   return (
     <>
-      <section className="page">
-        <Header
-          title="Downloads"
-          subtitle={`${active.length} transferring · ${active.reduce((n, j) => n + j.speed, 0).toFixed(1)} MB/s · ${queueJobs.filter((j) => j.status === "queued").length} queued`}
-        >
-          <div className="row">
-            <span className="preview-pill">{native ? "Live activity" : "Demo activity"}</span>
-            <Button
-              onClick={() => {
-                updateDemo((s) => ({
-                  ...s,
-                  jobs: s.jobs.map((j) =>
-                    active.length && j.status === "active"
-                      ? { ...j, status: "paused", speed: 0 }
-                      : !active.length && j.status === "paused"
-                        ? { ...j, status: "queued" }
-                        : j,
-                  ),
-                }));
-                notify(
-                  active.length
-                    ? native
-                      ? "Transfers paused."
-                      : "All demo transfers paused."
-                    : "Paused transfers returned to the queue.",
-                );
-              }}
-            >
-              {active.length ? <Pause size={15} /> : <Play size={15} />}{" "}
-              {active.length ? "Pause all" : "Resume all"}
-            </Button>
-          </div>
-        </Header>
-        <SearchTasks />
-        <SubtitleOverview />
-        {selected.length ? (
-          <div className="toolbar">
-            <CheckBox
-              label="Select all visible downloads"
-              checked={selected.length === jobs.length}
-              indeterminate={selected.length !== jobs.length}
-              onChange={(checked) => setSelected(checked ? jobs.map((j) => j.id) : [])}
-            />
-            <strong>{selected.length} selected</strong>
-            <Button
-              onClick={() => {
-                updateDemo((s) => ({
-                  ...s,
-                  jobs: s.jobs.map((j) =>
-                    selected.includes(j.id) && j.status !== "completed"
-                      ? { ...j, status: "paused", speed: 0 }
-                      : j,
-                  ),
-                }));
-                setSelected([]);
-              }}
-            >
-              Pause selected
-            </Button>
-            <Button onClick={() => setCancel(selected)}>Remove selected</Button>
-            <Button variant="ghost" onClick={() => setSelected([])}>
-              Clear selection
-            </Button>
-          </div>
-        ) : (
-          <div className="toolbar">
-            <CheckBox
-              label="Select all visible downloads"
-              checked={false}
-              onChange={(checked) => setSelected(checked ? jobs.map((j) => j.id) : [])}
-            />
+      <section className="page downloads-page">
+        <StageBar title="Downloads">
+          {chosen.length ? (
+            <>
+              <strong className="download-selected">{chosen.length} selected</strong>
+              <Button onClick={pauseSelected}>Pause selected</Button>
+              <Button onClick={() => setCancel(chosen)}>Remove selected</Button>
+              <Button variant="ghost" onClick={() => setSelected([])}>
+                Clear selection
+              </Button>
+            </>
+          ) : (
             <Tabs
+              segmented
               value={tab}
               onChange={(value) => {
                 setTab(value);
                 setSelected([]);
               }}
               items={[
-                { value: "all", label: `All · ${queueJobs.length}` },
-                ...(
-                  ["active", "queued", "paused", "failed", "preparing", "scheduled"] as JobStatus[]
-                )
-                  .filter((s) => queueJobs.some((j) => j.status === s))
-                  .map((s) => ({
-                    value: s,
-                    label: `${label(s)} · ${queueJobs.filter((j) => j.status === s).length}`,
-                  })),
+                { value: "all", label: "All", count: queueJobs.length },
+                ...[
+                  ...alwaysShown,
+                  ...shownWhenUsed.filter((status) => count(status) || tab === status),
+                ].map((status) => ({
+                  value: status,
+                  label: statusLabel(status),
+                  count: count(status),
+                })),
               ]}
             />
-            <span className="spacer" />
-          </div>
-        )}
-        <div className="stack">
-          {state.preparations
-            ?.filter((p) => !["queued", "canceled"].includes(p.state))
-            .map((p) => (
-              <div className="settings-card" key={p.id}>
-                <div className="row">
-                  <div className="spacer">
-                    <strong>
-                      {p.title} · Season {p.season}
-                    </strong>
-                    <p className={p.state === "needs_attention" ? "error" : "muted"}>{p.message}</p>
-                  </div>
-                  <ActionGroup>
-                    <Button
-                      onClick={() =>
-                        void runBackend("bundle.wait.control", {
-                          id: p.id,
-                          action: p.state === "waiting" ? "pause" : "retry",
-                        }).catch(() => {})
-                      }
-                    >
-                      {p.state === "waiting" ? "Pause" : "Resume / retry"}
-                    </Button>
-                    <Button
-                      onClick={() =>
-                        void runBackend("bundle.wait.control", {
-                          id: p.id,
-                          action: "cancel",
-                        }).catch(() => {})
-                      }
-                    >
-                      Cancel preparation
-                    </Button>
-                  </ActionGroup>
-                </div>
-              </div>
-            ))}
-        </div>
-        {!jobs.length ? (
+          )}
+          <span className="spacer" />
+          <span className="preview-pill">{native ? "Live activity" : "Demo activity"}</span>
+          <Button variant="ghost" onClick={pauseOrResumeAll}>
+            {active.length ? <Pause size={14} /> : <Play size={14} />}
+            {active.length ? "Pause all" : "Resume all"}
+          </Button>
+        </StageBar>
+        <DownloadStats
+          jobs={queueJobs}
+          slotLimit={preferences.concurrency}
+          readings={readings}
+          disk={disk}
+        />
+        <SearchTasks />
+        <SubtitleOverview />
+        <Preparations
+          items={(preparations ?? []).filter((p) => !["queued", "canceled"].includes(p.state))}
+        />
+        {!jobs.length && (
           <Empty
-            title={
-              state.preparations?.some((p) => p.state === "waiting")
-                ? "Waiting for source files"
-                : "No downloads here"
-            }
+            title={waitingForSource ? "Waiting for source files" : "No downloads here"}
             description={
-              state.preparations?.some((p) => p.state === "waiting")
+              waitingForSource
                 ? "Verified files will appear here after cloud metadata is ready."
                 : "Find a movie or series and add it to your queue."
             }
@@ -356,439 +414,105 @@ export function Downloads({ detail }: { detail?: string }) {
               Discover titles
             </Button>
           </Empty>
-        ) : (
-          <table className={`table queue-table ${selected.length ? "selecting" : ""}`}>
-            <thead>
-              <tr>
-                <th className="title-column">TITLE</th>
-                <th className="status-column">STATUS</th>
-                <th className="size-column">SIZE</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {groupedJobs.map((j) => {
-                const bundle = state.bundles?.find((b) => b.id === j.bundleId);
-                const groupJobs = bundle
-                  ? state.jobs.filter((item) => item.bundleId === bundle.id)
-                  : [];
-                const first =
-                  bundle && jobs.find((item) => item.bundleId === bundle.id)?.id === j.id;
-                const collapsed = !!bundle && collapsedBundles.includes(bundle.id);
-                return (
-                  <Fragment key={j.id}>
-                    {first && (
-                      <tr className="bundle-heading">
-                        <td colSpan={4}>
-                          <div className="row">
-                            <button
-                              className="row-title spacer"
-                              aria-expanded={!collapsed}
-                              onClick={() =>
-                                setCollapsedBundles((ids) =>
-                                  collapsed
-                                    ? ids.filter((id) => id !== bundle.id)
-                                    : [...ids, bundle.id],
-                                )
-                              }
-                            >
-                              {collapsed ? "▸" : "▾"} {bundle.title} · Season {bundle.season}
-                              <p>
-                                {groupJobs.filter((item) => item.status === "completed").length}/
-                                {groupJobs.length} files saved · {bundle.sourceCount} sources
-                                {bundle.unresolved.length
-                                  ? ` · ${bundle.unresolved.length} ${bundle.unresolved.length === 1 ? "episode" : "episodes"} not included`
-                                  : ""}
-                              </p>
-                            </button>
-                            <Actions
-                              label={`Manage ${bundle.title} bundle`}
-                              items={[
-                                {
-                                  label: "Pause bundle",
-                                  disabled: !!bundleBusy,
-                                  run: () => {
-                                    void bundleAction(bundle.id, "pause");
-                                  },
-                                },
-                                {
-                                  label: "Resume bundle",
-                                  disabled: !!bundleBusy,
-                                  run: () => {
-                                    void bundleAction(bundle.id, "resume");
-                                  },
-                                },
-                                {
-                                  label: "Retry failed files",
-                                  disabled: !!bundleBusy,
-                                  run: () => {
-                                    void bundleAction(bundle.id, "retry");
-                                  },
-                                },
-                                {
-                                  label: "Cancel unfinished files",
-                                  disabled:
-                                    !!bundleBusy ||
-                                    groupJobs.every((item) => item.status === "completed"),
-                                  run: () =>
-                                    setCancel(
-                                      groupJobs
-                                        .filter((item) => item.status !== "completed")
-                                        .map((item) => item.id),
-                                    ),
-                                },
-                              ]}
-                            />
-                          </div>
-                          <BundleHealth bundle={bundle} />
-                        </td>
-                      </tr>
-                    )}
-                    {!collapsed && (
-                      <tr>
-                        <td>
-                          <div className="title-cell">
-                            <span className="table-select">
-                              <CheckBox
-                                label={`Select ${j.label}`}
-                                checked={selected.includes(j.id)}
-                                onChange={(v) =>
-                                  setSelected((s) =>
-                                    v ? [...s, j.id] : s.filter((id) => id !== j.id),
-                                  )
-                                }
-                              />
-                            </span>
-                            <img src={mediaById(j.mediaId).poster} alt="" />
-                            <button
-                              className="row-title"
-                              onClick={() => navigate("downloads", j.id)}
-                            >
-                              {j.label}
-                              <p>{j.quality}</p>
-                            </button>
-                          </div>
-                        </td>
-                        <td>
-                          <div
-                            className={
-                              j.status === "active"
-                                ? "primary-text"
-                                : j.status === "failed"
-                                  ? "error"
-                                  : j.status === "completed"
-                                    ? "success"
-                                    : "muted"
-                            }
-                          >
-                            <div className="status-copy">{statusText(j)}</div>
-                            {["active", "paused", "completed"].includes(j.status) && (
-                              <div
-                                className="progress"
-                                role="progressbar"
-                                aria-label={`${j.label} progress`}
-                                aria-valuenow={j.progress}
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                              >
-                                <span style={{ width: `${j.progress}%` }} />
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                        <td className="muted">{j.size} GB</td>
-                        <td>
-                          <div className="table-row-actions">
-                            <IconButton
-                              label={`${j.status === "active" ? "Pause" : j.status === "failed" ? "Retry" : j.status === "completed" ? "Reveal" : "Start"} ${j.label}`}
-                              onClick={() => primaryAction(j)}
-                            >
-                              {j.status === "active" ? (
-                                <Pause size={16} />
-                              ) : j.status === "failed" ? (
-                                <RefreshCw size={16} />
-                              ) : j.status === "completed" ? (
-                                <Folder size={16} />
-                              ) : (
-                                <Play size={16} />
-                              )}
-                            </IconButton>
-                            <Actions label={`Actions for ${j.label}`} items={items(j)} />
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+        )}
+        {(groups.length > 0 || showFinished) && (
+          <div
+            className={`download-rows enter ${chosen.length ? "selecting" : ""}`}
+            style={{ "--i": 2 } as CSSProperties}
+          >
+            {groups.length > 0 && (
+              <div className="download-list-tools">
+                {disk && (
+                  <span>
+                    {remaining.toFixed(1)} of {size.toFixed(1)} GB left
+                  </span>
+                )}
+                <label>
+                  Select all
+                  <CheckBox
+                    label="Select all visible downloads"
+                    checked={chosen.length === jobs.length}
+                    indeterminate={chosen.length > 0 && chosen.length !== jobs.length}
+                    onChange={(checked) => setSelected(checked ? jobs.map((j) => j.id) : [])}
+                  />
+                </label>
+              </div>
+            )}
+            {groups.map((group) => (
+              <section key={group.status}>
+                <GroupLabel>{statusLabel(group.status)}</GroupLabel>
+                <div className="row-list">
+                  {group.entries.map((entry) => {
+                    if ("job" in entry) return row(entry.job);
+                    const { bundle, files } = entry;
+                    const all = allJobs.filter((item) => item.bundleId === bundle.id);
+                    const collapsed = collapsedBundles.includes(bundle.id);
+                    return (
+                      <BundleGroup
+                        key={bundle.id}
+                        bundle={bundle}
+                        jobs={all}
+                        collapsed={collapsed}
+                        onToggle={() =>
+                          setCollapsedBundles((ids) =>
+                            collapsed ? ids.filter((id) => id !== bundle.id) : [...ids, bundle.id],
+                          )
+                        }
+                        items={bundleItems(bundle, all)}
+                      >
+                        {files.map(row)}
+                      </BundleGroup>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+            {showFinished && (
+              <section>
+                <GroupLabel>Finished today</GroupLabel>
+                <div className="row-list">
+                  {finished.map((entry) => (
+                    <FinishedRow key={entry.id} entry={entry} />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         )}
       </section>
       <SubtitleActivity />
       <Presence>
         {job && (
-          <Drawer
-            key="Drawer"
-            inspector
-            title={job.label}
-            description={job.quality}
-            onClose={() => navigate("downloads")}
-          >
-            <div className="drawer-content">
-              <div className="download-progress">
-                <h3>
-                  {job.status === "active" || job.status === "paused" || job.status === "completed"
-                    ? `${job.progress}% downloaded`
-                    : label(job.status)}
-                </h3>
-                <div className="progress primary-text">
-                  <span style={{ width: `${job.progress}%` }} />
-                </div>
-                <p>
-                  {((job.size * job.progress) / 100).toFixed(1)} of {job.size} GB · {job.speed} MB/s
-                  {!native && "· demo snapshot"}
-                </p>
-              </div>
-              <ActionGroup>
-                <Button onClick={() => primaryAction(job)}>
-                  {job.status === "active"
-                    ? "Pause download"
-                    : job.status === "failed"
-                      ? "Retry download"
-                      : job.status === "completed"
-                        ? "Reveal file"
-                        : "Resume download"}
-                </Button>
-                {job.status !== "completed" && (
-                  <Button onClick={() => setCancel([job.id])}>Cancel download</Button>
-                )}
-              </ActionGroup>
-              {job.status === "failed" && (
-                <Banner title={statusText(job) ?? "Download failed"} tone="error">
-                  {native ? job.error : "Retry with a fresh source to continue this demo job."}
-                </Banner>
-              )}
-              <dl className="detail-list">
-                <div>
-                  <dt>Provider</dt>
-                  <dd>
-                    {native ? job.provider || job.cloud?.provider || "Direct" : "TorBox · demo"}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Format</dt>
-                  <dd>{native ? job.destination.split(".").pop()?.toUpperCase() : "MKV"}</dd>
-                </div>
-                <div>
-                  <dt>Save to</dt>
-                  <dd>{job.destination}</dd>
-                </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>{label(job.status)}</dd>
-                </div>
-              </dl>
-              {job.cloud && (
-                <Banner title={`${job.cloud.provider} preparation`}>
-                  {job.cloud.message} · {job.cloud.progress.toFixed(1)}% in cloud
-                  <p>
-                    Last checked:{" "}
-                    {job.cloud.lastCheckedAt
-                      ? new Date(job.cloud.lastCheckedAt).toLocaleTimeString()
-                      : "Not yet"}
-                    . Next check:{" "}
-                    {job.cloud.nextCheckAt
-                      ? new Date(job.cloud.nextCheckAt).toLocaleTimeString()
-                      : "When needed"}
-                    .
-                  </p>
-                </Banner>
-              )}
-              {job.status === "completed" && (
-                <ActionGroup align="start">
-                  <FindSubtitles target="job" id={job.id} />
-                  <IinaButton target="job" id={job.id} />
-                </ActionGroup>
-              )}
-              {job.subtitles?.map((sub) => (
-                <Banner
-                  key={sub.id}
-                  title={`Subtitles · ${sub.language}`}
-                  tone={sub.state === "done" ? "success" : "warning"}
-                >
-                  <p>{sub.message}</p>
-                  {sub.state !== "done" && (
-                    <Button
-                      onClick={() =>
-                        void runBackend("subtitles.retry", { id: sub.id }).catch(() => {})
-                      }
-                    >
-                      Retry subtitles
-                    </Button>
-                  )}
-                </Banner>
-              ))}
-              <h3>Activity</h3>
-              <div className="activity">
-                {job.events.map((e, i) => (
-                  <div key={`${i}-${e}`}>
-                    <span className="dot" />
-                    {e}
-                  </div>
-                ))}
-              </div>
-            </div>
+          <Drawer key="Drawer" bare title={job.label} onClose={() => navigate("downloads")}>
+            <DownloadInspector
+              key={job.id}
+              job={job}
+              jobs={queueJobs}
+              readings={readings}
+              onPrimary={() => runPrimary(job)}
+              onCancel={() => setCancel([job.id])}
+              onClose={() => navigate("downloads")}
+            />
           </Drawer>
         )}
       </Presence>
       <Presence>
         {cancel && (
-          <Confirm
+          <RemoveConfirm
             key="Confirm"
-            title={`Remove ${cancel.length === 1 ? "download" : "selected downloads"}?`}
-            description={`${cancel.length} queue ${cancel.length === 1 ? "item will" : "items will"} be removed. Active work will be canceled; completed files and monitoring rules will be kept.`}
-            confirm="Remove downloads"
+            ids={cancel}
+            detail={detail}
+            onRemoved={() => setSelected([])}
             onClose={() => setCancel(null)}
-            onConfirm={async () => {
-              if (native) {
-                try {
-                  for (const id of cancel)
-                    await runBackend("job.remove", { id, deleteFile: deletePartial });
-                  setSelected([]);
-                  navigate("downloads");
-                } catch {
-                  /* The error is already visible. */
-                }
-                return;
-              }
-              updateDemo((s) => {
-                const finishedAt =
-                  s.history.reduce((latest, entry) => Math.max(latest, entry.finishedAt), 1) +
-                  60_000;
-                const removed = s.jobs.filter((item) => cancel.includes(item.id));
-                return {
-                  ...s,
-                  jobs: s.jobs.filter((item) => !cancel.includes(item.id)),
-                  history: [
-                    ...removed
-                      .filter((item) => item.status !== "failed")
-                      .map((item) => ({
-                        id: `history-${item.id}-${finishedAt}`,
-                        jobId: item.id,
-                        mediaId: item.mediaId,
-                        label: item.label,
-                        status: "canceled" as const,
-                        quality: item.quality,
-                        provider: "TorBox",
-                        destination: item.destination,
-                        size: Number(((item.size * item.progress) / 100).toFixed(2)),
-                        season: item.season,
-                        episodes: item.episodes,
-                        attempt: item.attempt ?? 1,
-                        startedAt: item.createdAt ?? finishedAt - 10 * 60 * 1000,
-                        finishedAt,
-                        trigger: item.trigger ?? ("manual" as const),
-                        ruleId: item.ruleId,
-                        bundleId: item.bundleId,
-                        fileExists: false,
-                        events: ["info · Canceled and removed from Downloads", ...item.events],
-                      })),
-                    ...s.history,
-                  ],
-                };
-              });
-              setSelected([]);
-              if (detail && cancel.includes(detail)) navigate("downloads");
-              notify(
-                deletePartial
-                  ? "Demo jobs and partial-file references removed. No real files changed."
-                  : "Demo jobs canceled. Partial-file references retained.",
-              );
-            }}
-          >
-            <label className="row">
-              <CheckBox
-                checked={deletePartial}
-                onChange={setDeletePartial}
-                label="Delete incomplete files"
-              />
-              Also delete incomplete files
-            </label>
-          </Confirm>
-        )}
-      </Presence>
-      <Presence>
-        {retry && (
-          <Confirm
-            key="Confirm"
-            title="Use a fresh source?"
-            description={
-              native
-                ? "Request a fresh link for the saved source and resume its partial file when possible."
-                : "The original link expired. The demo found a replacement release."
-            }
-            confirm="Retry with fresh source"
-            danger={false}
-            onClose={() => setRetry(null)}
-            onConfirm={() => {
-              change(retry.id, "queued");
-              notify("Replacement source queued in the demo.");
-            }}
           />
         )}
       </Presence>
       <Presence>
+        {retry && <RetryConfirm key="Confirm" job={retry} onClose={() => setRetry(null)} />}
+      </Presence>
+      <Presence>
         {destination && (
-          <Modal
-            key="Modal"
-            title="Change destination"
-            description="Choose where this download will be saved."
-            onClose={() => setDestination(null)}
-            footer={
-              <>
-                <Button onClick={() => setDestination(null)}>Cancel</Button>
-                <Button
-                  variant="primary"
-                  onClick={async () => {
-                    if (native) {
-                      try {
-                        await runBackend("job.destination", {
-                          id: destination.id,
-                          destination: folder,
-                        });
-                        setDestination(null);
-                      } catch {
-                        /* Keep the destination form open on failure. */
-                      }
-                      return;
-                    }
-                    updateDemo((s) => ({
-                      ...s,
-                      jobs: s.jobs.map((j) =>
-                        j.id === destination.id ? { ...j, destination: folder } : j,
-                      ),
-                    }));
-                    setDestination(null);
-                    notify("Download destination updated.");
-                  }}
-                >
-                  Save destination
-                </Button>
-              </>
-            }
-          >
-            <Field label="Save to">
-              <FolderChoice value={folder} onChange={setFolder} />
-            </Field>
-            <Banner title={native ? "Transfer pauses while moving" : "Preview folder chooser"}>
-              {native
-                ? "Partial data moves with this download. The job stays paused until you resume it."
-                : "No operating-system folders are created or changed."}
-            </Banner>
-          </Modal>
+          <DestinationModal key="Modal" job={destination} onClose={() => setDestination(null)} />
         )}
       </Presence>
     </>

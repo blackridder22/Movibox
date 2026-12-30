@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { platform } from "@tauri-apps/plugin-os";
-import { CheckCircle2, ExternalLink, LoaderCircle, MessageSquare, RefreshCw } from "lucide-react";
+import { CheckCircle2, ExternalLink, LoaderCircle, MessageSquare, RefreshCw } from "./icons";
 import { native } from "./backend";
 import { Button, Modal, SettingRow } from "./ui";
 import {

@@ -1,0 +1,173 @@
+/* The stage narrows with the inspector open, not only with the window. */
+.monitoring-page {
+  container: monitoring / inline-size;
+}
+.rule-groups,
+.rule-group {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.rule-groups {
+  gap: 6px;
+}
+.rule-group {
+  gap: 12px;
+}
+.rule-row {
+  height: 72px;
+}
+.rule-row .list-row-main {
+  width: 284px;
+}
+.rule-row .list-row-main img {
+  width: 38px;
+  height: 57px;
+  border-radius: 7px;
+}
+.rule-row .list-row-body > em {
+  gap: 0;
+}
+.rule-row .list-row-body > em > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The schedule fact stays readable; the sentence before it gives way. */
+.rule-fact {
+  flex: none;
+  color: var(--subtle);
+}
+.rule-fact::before {
+  content: "·";
+  margin-inline: 6px;
+}
+.rule-row .list-row-aside {
+  min-width: 80px;
+}
+.rule-row .list-row-actions {
+  gap: 6px;
+}
+
+.rule-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rule-inspector .credits dt {
+  width: 70px;
+}
+.rule-inspector .rule-activity {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 10px;
+}
+.rule-inspector .rule-activity > div {
+  display: contents;
+}
+.rule-inspector .rule-activity dt {
+  width: auto;
+}
+.rule-inspector .info-card > .tag {
+  align-self: flex-start;
+}
+.rule-inspector .rule-result,
+.rule-inspector .rule-why {
+  color: var(--label);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.rule-inspector .info-card > small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rule-inspector .info-card > .button {
+  align-self: flex-start;
+}
+.rule-downloads,
+.rule-download {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inspector-foot > .rule-delete {
+  color: var(--error);
+}
+
+.check-bar {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.check-list {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  box-shadow: inset 0 -1px 0 var(--hairline);
+  color: var(--label);
+}
+.check-when {
+  flex: none;
+  width: 124px;
+  color: var(--subtle);
+  font-size: 12px;
+}
+.check-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container monitoring (max-width: 720px) {
+  .rule-row .list-row-main {
+    width: 212px;
+  }
+}
+@container monitoring (max-width: 560px) {
+  .stage-bar > .stage-title {
+    margin-inline: 0;
+  }
+  .stage-bar > .spacer {
+    display: none;
+  }
+  .stage-bar > .tabs button {
+    padding-inline: 7px;
+  }
+  .stat-copy small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .stat > :not(.stat-copy),
+  .rule-row .list-row-aside,
+  .rule-row .list-row-body > em {
+    display: none;
+  }
+  .rule-row .list-row-main {
+    flex: 1;
+    width: auto;
+  }
+  .rule-row .list-row-body {
+    flex: none;
+  }
+}
+@container monitoring (max-width: 420px) {
+  .rule-row .list-row-body {
+    display: none;
+  }
+}
+
+/* A title's Monitor button once the title has a monitor. */
+.inspector-foot > .icon-button.monitored,
+.button.icon-button.monitored {
+  color: var(--primary-ink);
+}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { native } from "./backend";
-import { preference, runBackend, useDemo } from "./store";
+import { preference, runBackend, useSlice } from "./store";
 import { ActionGroup, Banner, Button, Choice, Field, Input, Modal, SettingRow } from "./ui";
 
 const languages: Record<string, string> = {
@@ -14,7 +14,7 @@ const languages: Record<string, string> = {
   Korean: "ko-KR",
 };
 export function CatalogSettings() {
-  const { preferences: p } = useDemo();
+  const p = useSlice("preferences");
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
@@ -30,7 +30,7 @@ export function CatalogSettings() {
     <div className="stack">
       <div className="settings-intro">
         <h2>Catalog</h2>
-        <p>Choose how Movie Box discovers titles and episode metadata.</p>
+        <p>Choose how MoviBox discovers titles and episode metadata.</p>
       </div>
       <SettingRow
         title="Catalog provider"
@@ -76,7 +76,7 @@ export function CatalogSettings() {
       </div>
       <Banner title="Catalog and downloads are separate">
         TMDB provides metadata and images. Availability still depends on your source providers. If
-        TMDB cannot be reached, Movie Box tries your enabled add-on catalogs.
+        TMDB cannot be reached, MoviBox tries your enabled add-on catalogs.
       </Banner>
       <TmdbAttribution />
       {open && (

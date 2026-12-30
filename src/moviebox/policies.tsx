@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps } from "react";
 import Markdown from "react-markdown";
-import { BookOpen } from "lucide-react";
+import { BookOpen } from "./icons";
 import privacy from "../../PRIVACY.md?raw";
 import useNotice from "../../USE_NOTICE.md?raw";
 import license from "../../LICENSE?raw";

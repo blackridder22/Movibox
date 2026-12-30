@@ -1,7 +1,7 @@
 import { native } from "./backend";
 import { notify } from "./store";
 // Owned primitives adapted from blackridder22UI. Base UI retains accessible behavior;
-// Movie Box's approved Paper tokens supply the visual treatment.
+// MoviBox's approved Paper tokens supply the visual treatment.
 import {
   useEffect,
   useId,
@@ -32,7 +32,7 @@ import {
   Info,
   Folder,
   Search,
-} from "lucide-react";
+} from "./icons";
 import { dismissNotice, useNotices, type Notice } from "./store";
 export function Button({
   children,
@@ -271,11 +271,7 @@ export function Popover({
           className="popover-positioner"
         >
           <PopoverPrimitive.Popup className={`popover ${className}`}>
-            <PopoverPrimitive.Title
-              className={className === "source-popover" ? "sr-only" : "popover-title"}
-            >
-              {title}
-            </PopoverPrimitive.Title>
+            <PopoverPrimitive.Title className="popover-title">{title}</PopoverPrimitive.Title>
             {children}
             {footer && <ActionGroup>{footer}</ActionGroup>}
           </PopoverPrimitive.Popup>
@@ -473,12 +469,15 @@ export function Drawer({
   title,
   description,
   inspector = false,
+  bare = false,
   onClose,
   children,
 }: {
   title: string;
   description?: string;
   inspector?: boolean;
+  /** No header: the content draws its own title and close control. */
+  bare?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -510,8 +509,9 @@ export function Drawer({
       inert={!present}
       data-exiting={!present}
       tabIndex={-1}
-      className={`drawer ${inspector ? "inspector" : ""}`}
-      aria-labelledby={id}
+      className={`drawer ${inspector ? "inspector" : ""} ${bare ? "drawer-bare" : ""}`}
+      aria-labelledby={bare ? undefined : id}
+      aria-label={bare ? title : undefined}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
@@ -519,15 +519,17 @@ export function Drawer({
         }
       }}
     >
-      <div className="drawer-header">
-        <div>
-          {inspector ? <h2 id={id}>{title}</h2> : <span id={id}>{title}</span>}
-          {description && <p>{description}</p>}
+      {!bare && (
+        <div className="drawer-header">
+          <div>
+            {inspector ? <h2 id={id}>{title}</h2> : <span id={id}>{title}</span>}
+            {description && <p>{description}</p>}
+          </div>
+          <IconButton label={`Close ${title.toLowerCase()}`} onClick={onClose}>
+            <X size={18} />
+          </IconButton>
         </div>
-        <IconButton label={`Close ${title.toLowerCase()}`} onClick={onClose}>
-          <X size={18} />
-        </IconButton>
-      </div>
+      )}
       {children}
     </motion.aside>
   );
@@ -576,7 +578,8 @@ export function Tabs({
   segmented = false,
 }: {
   value: string;
-  items: { value: string; label: string; icon?: ReactNode }[];
+  /** `count` is shown beside the label in a quieter mono figure. */
+  items: { value: string; label: string; icon?: ReactNode; count?: number }[];
   onChange: (v: string) => void;
   segmented?: boolean;
 }) {
@@ -588,7 +591,7 @@ export function Tabs({
           type="button"
           role="tab"
           aria-selected={value === item.value}
-          aria-label={item.label}
+          aria-label={item.count === undefined ? item.label : `${item.label} · ${item.count}`}
           tabIndex={value === item.value ? 0 : -1}
           onKeyDown={(event) => {
             if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -610,6 +613,7 @@ export function Tabs({
           onClick={() => onChange(item.value)}
         >
           {item.icon ?? item.label}
+          {item.count !== undefined && <span className="count">{item.count}</span>}
         </button>
       ))}
     </div>
