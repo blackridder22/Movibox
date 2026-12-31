@@ -10,7 +10,7 @@
 - On Android the same check runs at launch and once a day. A newer version is downloaded on an unmetered network, verified against the same update key, and handed to Android, which installs it while the phone is idle and nothing is downloading, or at once from Settings › Updates. Android installs without a tap only from version 12 on and only after the person has turned on "Install unknown apps" for MoviBox; otherwise the update waits in Settings › Updates. `docs/android.md` describes it.
 - `.github/workflows/tauri-build.yml` builds, by its `target` choice, either the Android package or the macOS ARM/Intel, Windows x64 and Linux ARM/x64 installers. Run with `signed`, it also names the files by version and platform, writes the update feed, and puts everything into a **draft** GitHub release. Publishing that draft is the step that makes installed apps update, and stays a person's decision. Obsolete Harbor media-binary downloads were removed.
 - `scripts/release.mjs` checks version alignment and release prerequisites, collects the build outputs into release files, and generates updater manifests/checksums from detached-signature artifacts.
-- `scripts/release-keys.sh` creates the update key and the Android signing key once and can save them in the repository's settings.
+- `scripts/release-keys.sh` creates the update key and the Android signing key once, writes one encrypted backup file of them, shows their fingerprints, and can save them in the repository's settings. `restore` gets the keys back from that file.
 
 ## Local macOS build
 
@@ -29,7 +29,7 @@ Two keys are needed before the first signed release, and `sh scripts/release-key
 - The **update key** signs every update, for computers and phones: `MOVIBOX_UPDATE_PUBLIC_KEY` as a variable, `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as secrets. An installed app only accepts updates signed with this key, so a lost key means every user has to install the next version by hand.
 - The **Android signing key** signs the phone package: `ANDROID_KEYSTORE` (the key file, base64) and `ANDROID_KEYSTORE_PASSWORD` as secrets, and `ANDROID_KEY_ALIAS` as a variable only if the alias is not `movibox`. Android replaces an installed app only with a package signed by the same key, so a lost key means every phone has to uninstall MoviBox before it can install the next version. A package signed with any other key, such as a test package signed with Android's debug key, cannot be updated by a release either.
 
-Keep a copy of that folder somewhere safe.
+The script therefore also writes one encrypted backup file next to the key folder, `~/movibox-release-keys-DATE.tar.gz.enc`, under a password of its own, and ends with the keys' fingerprints. The Android fingerprint is the one `apksigner verify --print-certs` shows for a released package. Keep that file in two places, and its password where you keep the keys' passwords. GitHub's secrets cannot be read back, so they are not a backup. `sh scripts/release-keys.sh restore <backup file>` puts the keys back, on this computer or another one, and shows the fingerprints to compare.
 
 Installed apps read the feed of the newest published release: `https://github.com/OWNER/REPO/releases/latest/download/latest.json` on a computer, `android.json` at the same place on a phone. The repository has to be public for that. Set the variables `MOVIBOX_UPDATE_ENDPOINT` and `MOVIBOX_ANDROID_UPDATE_ENDPOINT` only to serve the feeds from somewhere else; they must be HTTPS.
 

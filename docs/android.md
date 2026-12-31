@@ -107,8 +107,9 @@ out the older desktop interface and its images.
 
 Android installs only signed packages, and replaces an installed app only with a package signed
 by the same key. `sh scripts/release-keys.sh` creates that key once, next to the update key, in
-`~/.movibox-release/android-release.jks`. It asks you for the password and never shows it. To
-create one by hand instead:
+`~/.movibox-release/android-release.jks`. It asks you for the password, never shows it, and
+writes one encrypted backup file of both keys (see `docs/release-readiness.md`). To create one
+by hand instead:
 
 ```bash
 keytool -genkeypair -v -keystore ~/movibox-release.jks -keyalg RSA -keysize 4096 -validity 10000 -alias movibox
