@@ -446,7 +446,7 @@ fn read_line(line: &str, wanted: &Wanted, group: &str, stated: &mut Stated) {
             (offset < 26).then(|| (b'A' + offset as u8) as char)
         })
         .collect::<Vec<_>>();
-    for pair in letters.chunks_exact(2) {
+    for pair in letters.as_chunks::<2>().0 {
         let country = pair.iter().collect::<String>();
         if let Some(flag) = FLAGS.iter().find(|f| f.0 == country) {
             found.push((usize::MAX, flag.1));
