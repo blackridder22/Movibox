@@ -111,7 +111,7 @@ export function UpdateSettings() {
           >
             {status.notes && <p className="update-release-notes">{status.notes}</p>}
             <p role="status">{status.message}</p>
-            {error && (
+            {error && error !== status.message && (
               <p role="alert" className="form-error">
                 {error}
               </p>

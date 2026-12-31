@@ -134,11 +134,12 @@ fn recall(folder: &Path, current: &str) -> Outcome {
     ended
 }
 
-/// Whether MoviBox may install a newer version without asking.
+/// Whether MoviBox may install a newer version without asking. The setting counts only while
+/// MoviBox also checks by itself, which is how Settings shows it.
 fn automatic(runtime: &Runtime) -> bool {
-    runtime
-        .prefs()
-        .is_ok_and(|prefs| prefs["autoInstallUpdates"] != false)
+    runtime.prefs().is_ok_and(|prefs| {
+        prefs["autoCheckUpdates"] != false && prefs["autoInstallUpdates"] != false
+    })
 }
 
 /// A restart ends a monitor's check halfway and the check runs again afterwards. No new check
