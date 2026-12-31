@@ -9,7 +9,7 @@
 - An install no longer needs downloads or monitors paused: the restart is the one MoviBox already recovers from (downloads resume from their partial files, an interrupted monitor check runs again). No new monitor check starts while an update installs, and checks under way get up to a minute to finish. Debian/RPM users update through installers or their package manager; in-app Linux updates require AppImage.
 - `.github/workflows/tauri-build.yml` builds macOS ARM/Intel, Windows x64 and Linux ARM/x64 installers. Run with `signed`, it also names the files by version and platform, writes the update feed, and puts everything into a **draft** GitHub release. Publishing that draft is the step that makes installed apps update, and stays a person's decision. Obsolete Harbor media-binary downloads were removed.
 - `scripts/release.mjs` checks version alignment and release prerequisites, collects the build outputs into release files, and generates updater manifests/checksums from detached-signature artifacts.
-- `scripts/release-keys.sh` creates the update key once and can save it in the repository's settings.
+- `scripts/release-keys.sh` creates the update key once, writes one encrypted backup file of it, shows its fingerprint, and can save it in the repository's settings. `restore` gets the key back from that file.
 
 ## Local macOS build
 
@@ -23,7 +23,9 @@ The script name does not cross-compile. This produces an ad-hoc macOS build on m
 
 ## Distribution prerequisites
 
-One thing is needed before the first signed release: the **update key**. Run `sh scripts/release-keys.sh` once, in your own terminal. It creates the key pair outside the repository (`~/.movibox-release`), asks you for its password, and offers to save it in the GitHub repository's settings: `MOVIBOX_UPDATE_PUBLIC_KEY` as a variable, `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as secrets. Keep a copy of that folder somewhere safe. An installed app only accepts updates signed with this key, so a lost key means every user has to install the next version by hand.
+One thing is needed before the first signed release: the **update key**. Run `sh scripts/release-keys.sh` once, in your own terminal. It creates the key pair outside the repository (`~/.movibox-release`), asks you for its password, and offers to save it in the GitHub repository's settings: `MOVIBOX_UPDATE_PUBLIC_KEY` as a variable, `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as secrets. An installed app only accepts updates signed with this key, so a lost key means every user has to install the next version by hand.
+
+The script therefore also writes one encrypted backup file next to the key folder, `~/movibox-release-keys-DATE.tar.gz.enc`, under a password of its own, and ends with the key's fingerprint. Keep that file in two places, and its password where you keep the key's password. GitHub's secrets cannot be read back, so they are not a backup. `sh scripts/release-keys.sh restore <backup file>` puts the key back, on this computer or another one, and shows the fingerprint to compare.
 
 Installed apps read the feed of the newest published release, `https://github.com/OWNER/REPO/releases/latest/download/latest.json`. The repository has to be public for that. Set the variable `MOVIBOX_UPDATE_ENDPOINT` only to serve the feed from somewhere else; it must be HTTPS.
 
