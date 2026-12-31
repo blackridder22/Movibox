@@ -148,8 +148,9 @@ button:disabled,
   cursor: not-allowed;
   opacity: 0.4;
 }
-button,
-input {
+/* Set once at the top and inherited, so links, labels and rows lose Android's blue tap rectangle
+   the same way buttons do. */
+html {
   -webkit-tap-highlight-color: transparent;
 }
 button,
