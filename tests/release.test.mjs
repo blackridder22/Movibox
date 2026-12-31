@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { collect, feedName, releaseConfig, manifest } from "../scripts/release.mjs";
 
 const key = Buffer.from("untrusted comment: test\n" + Buffer.alloc(42).toString("base64")).toString(
@@ -165,7 +166,7 @@ test("build outputs are renamed by version and platform, with one updater artifa
     assert.ok(names.includes(name), name);
   assert.equal(
     copies.find((copy) => copy.name === "MoviBox_1.0.1_darwin-x86_64.dmg").from,
-    "movibox-darwin-x86_64-signed/dmg/MoviBox_1.0.1_x64.dmg",
+    join("movibox-darwin-x86_64-signed", "dmg", "MoviBox_1.0.1_x64.dmg"),
   );
   assert.throws(
     () => collect("1.0.1", [["movibox-linux-x86_64-signed", ["deb/MoviBox_1.0.1_amd64.deb"]]]),
