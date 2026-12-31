@@ -98,37 +98,37 @@ const platforms = {
     requirement: "macOS 11 or later",
     note: "This build is not Apple-notarized. macOS may show a security prompt when opening it.",
     installers: [
-      ["Mac with Apple Silicon", "aarch64.dmg"],
-      ["Mac with Intel", "x64.dmg"],
+      ["Mac with Apple Silicon", "darwin-aarch64.dmg"],
+      ["Mac with Intel", "darwin-x86_64.dmg"],
     ],
   },
   windows: {
     label: "Windows",
     requirement: "64-bit Windows",
     note: "This build is not Authenticode-signed. Windows may show a security prompt when opening it.",
-    installers: [["Windows x64 installer", "x64-setup.exe"]],
+    installers: [["Windows x64 installer", "windows-x86_64-setup.exe"]],
   },
   linux: {
     label: "Linux",
     requirement: "x64 or ARM64 desktop Linux",
     note: "Choose AppImage for a portable app, or DEB for a Debian-based distribution. Check the release notes for build details.",
     installers: [
-      ["AppImage · x64", "amd64.AppImage"],
-      ["AppImage · ARM64", "aarch64.AppImage"],
-      ["DEB · x64", "amd64.deb"],
-      ["DEB · ARM64", "arm64.deb"],
+      ["AppImage · x64", "linux-x86_64.AppImage"],
+      ["AppImage · ARM64", "linux-aarch64.AppImage"],
+      ["DEB · x64", "linux-x86_64.deb"],
+      ["DEB · ARM64", "linux-aarch64.deb"],
     ],
   },
 };
 const installerSelect = document.getElementById("installer");
 const downloadLink = document.getElementById("download-link");
 function updateDownload() {
-  downloadLink.href = `https://github.com/blackridder22/Movibox/releases/download/v0.9.22/${installerSelect.value}`;
+  downloadLink.href = `https://github.com/blackridder22/Movibox/releases/download/v1.0.0/${installerSelect.value}`;
 }
 function selectPlatform(key) {
   const platform = platforms[key];
   installerSelect.replaceChildren(
-    ...platform.installers.map(([label, suffix]) => new Option(label, `MoviBox_0.9.22_${suffix}`)),
+    ...platform.installers.map(([label, suffix]) => new Option(label, `MoviBox_1.0.0_${suffix}`)),
   );
   document.getElementById("system-requirement").textContent = platform.requirement;
   document.getElementById("install-note").textContent = platform.note;

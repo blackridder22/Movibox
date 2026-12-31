@@ -34,7 +34,7 @@ Copy structure was informed by the feature clarity and installation focus of [Pr
 
 ## Assets and links
 
-- Download URLs are the actual public assets for [MoviBox 0.9.22](https://github.com/blackridder22/Movibox/releases/tag/v0.9.22), read back from the GitHub API on September 5, 2026. No installer is bundled with the page.
+- Download URLs are the actual public assets for [MoviBox 1.0.0](https://github.com/blackridder22/Movibox/releases/tag/v1.0.0), read back from the GitHub API on December 31, 2026. No installer is bundled with the page.
 - Update the version and installer filenames in both `index.html` and `script.js` for a later release.
 - Preview images are existing browser captures from `design/movie-box-v1/implementation/`. They contain demonstration data and the earlier “Movie Box” wordmark. The caption explicitly identifies sample data. They are not evidence of a live provider session.
 - Movie and series artwork comes from the existing `public/moviebox/` assets. Titles are illustrative, not an included catalog or content offer. Original artwork remains owned by its rights holders.
