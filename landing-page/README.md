@@ -54,7 +54,7 @@ Layout breakpoints: below 1180 the dock moves from the top bar to the bottom of 
 - Icons are exported from the project's existing Lucide React dependency, under ISC; see `assets/lucide-LICENSE.txt`.
 - Geist and Geist Mono are self-hosted under the SIL Open Font License; see `assets/geist-OFL.txt` and `assets/geist-mono-OFL.txt`.
 - `gsap.min.js` and `ScrollTrigger.min.js` are unmodified copies from the npm package `gsap@3.15.1`, used under GreenSock's standard license; see `assets/gsap-LICENSE.txt`.
-  The repository's commit hook formats every staged `.js` file, these two included, which would rewrite them. They were committed with the hook skipped (`git commit --no-verify`) so they stay byte-for-byte the published files; do the same when replacing them, after running `vp fmt` on the other changed files by hand.
+  The repository formats every staged `.js` file on commit and checks the formatting again on GitHub, which would rewrite these two. The `.prettierignore` file at the top of the repository leaves them out, so they stay byte-for-byte the published files. A commit that holds nothing but these two files is stopped with "Expected at least one target file", because the formatter is left with nothing to do: replace them in the same commit as the version number in this file.
 
 ## Publishing
 
