@@ -353,7 +353,7 @@ impl Runtime {
             for mut release in listed {
                 if rows::needs_torrent_file(ask.media, &release) {
                     if torrent_files
-                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+                        .try_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
                             left.checked_sub(1)
                         })
                         .is_err()
@@ -1224,6 +1224,8 @@ mod tests {
         assert_eq!(report["state"], "error");
         assert!(report["sources"].as_array().unwrap().is_empty());
         server.abort();
-        std::fs::remove_dir_all(dir).unwrap();
+        // Windows refuses to remove a database that is still open.
+        drop(down);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
