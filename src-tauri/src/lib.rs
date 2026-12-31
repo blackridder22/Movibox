@@ -188,9 +188,10 @@ pub fn run() {
 
     let app_builder = app_builder.plugin(tauri_plugin_opener::init());
     #[cfg(desktop)]
-    let app_builder = app_builder
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(std::sync::Arc::new(moviebox::updates::Updates::default()));
+    let app_builder = app_builder.plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(any(desktop, target_os = "android"))]
+    let app_builder =
+        app_builder.manage(std::sync::Arc::new(moviebox::updates::Updates::default()));
     let app_builder = app_builder.plugin(tauri_plugin_notification::init());
     #[cfg(desktop)]
     let app_builder = app_builder.plugin(tauri_plugin_autostart::init(

@@ -15,8 +15,8 @@ export const os = system();
 
 /**
  * True in the Android or iOS app. A phone has no folders to choose or show, no Trash, no window
- * to keep open or close, no launch at sign-in and no in-app update, so what offers those is left
- * out there and the wording changes with it.
+ * to keep open or close and no launch at sign-in, so what offers those is left out there and the
+ * wording changes with it.
  */
 export const handheld = os === "android" || os === "ios";
 

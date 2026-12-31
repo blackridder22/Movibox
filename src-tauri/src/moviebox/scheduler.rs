@@ -1072,7 +1072,7 @@ pub(super) fn start(runtime: Runtime, app: AppHandle) {
             let time = now();
             // The restart that ends an update would cut a new check short. Checks that fall
             // due meanwhile are late, not missed.
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             {
                 if app
                     .try_state::<std::sync::Arc<super::updates::Updates>>()

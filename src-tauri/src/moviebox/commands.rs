@@ -12,7 +12,7 @@ pub async fn moviebox_request(
     action: String,
     input: Value,
 ) -> Result<Value, String> {
-    #[cfg(desktop)]
+    #[cfg(any(desktop, target_os = "android"))]
     if app
         .state::<std::sync::Arc<super::updates::Updates>>()
         .installing()
@@ -92,27 +92,29 @@ async fn dispatch(
 ) -> Result<Value, String> {
     let id = strv(&input, "id");
     match action {
-        #[cfg(desktop)]
+        #[cfg(any(desktop, target_os = "android"))]
         "updates.status" => {
             use tauri::Manager;
             Ok(app.state::<std::sync::Arc<super::updates::Updates>>().snapshot())
         }
-        #[cfg(desktop)]
+        #[cfg(any(desktop, target_os = "android"))]
         "updates.check" => {
             use tauri::Manager;
             app.state::<std::sync::Arc<super::updates::Updates>>().check(app, None).await
         }
-        #[cfg(desktop)]
+        #[cfg(any(desktop, target_os = "android"))]
         "updates.install" => {
             use tauri::Manager;
             app.state::<std::sync::Arc<super::updates::Updates>>().install(app, runtime, strv(&input,"version"), false).await
         }
-        // A phone installs a new version as a package, outside the app.
-        #[cfg(mobile)]
+        // Android's switch that lets it install MoviBox's updates without a tap.
+        #[cfg(target_os = "android")]
+        "updates.allow" => super::device::open_update_settings().map(|_| Value::Null),
+        #[cfg(target_os = "ios")]
         "updates.status" | "updates.check" | "updates.install" => Ok(json!({
             "state": "unsupported",
             "currentVersion": env!("CARGO_PKG_VERSION"),
-            "message": "On a phone, MoviBox is updated by installing the newer package over this one. Your library and settings stay.",
+            "message": "This build of MoviBox has no in-app update.",
         })),
         "backup.create" => {
             let recovery = app.path().app_data_dir().map_err(|_| "Recovery folder unavailable")?.join("recovery");
@@ -395,6 +397,12 @@ async fn dispatch(
             }
             if !was_subtitles_enabled && flag(&p,"subtitlesEnabled") {p["subtitlesEnabledAt"]=json!(super::now());}
             runtime.put("settings", "preferences", &p)?;
+            // An update waiting for an idle phone follows the switches as soon as they change.
+            #[cfg(target_os = "android")]
+            if patch.contains_key("autoInstallUpdates") || patch.contains_key("autoCheckUpdates") {
+                use tauri::Manager;
+                app.state::<std::sync::Arc<super::updates::Updates>>().reconsider(app);
+            }
             #[cfg(desktop)]
             crate::tray::tray_set_prefs(
                 app.clone(),

@@ -24,7 +24,7 @@ mod subtitles;
 mod tmdb;
 mod trakt;
 mod trakt_lists;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 pub(crate) mod updates;
 mod upgrades;
 mod workflows;
@@ -560,7 +560,10 @@ pub fn start(runtime: Runtime, app: AppHandle) {
         );
     }
     #[cfg(target_os = "android")]
-    device::start(&runtime, app.clone());
+    {
+        device::start(&runtime, app.clone());
+        updates::start(app.clone());
+    }
     if let Some(acquisition) = app.try_state::<AcquisitionState>() {
         for job in acquisition.list_jobs().unwrap_or_default() {
             if job.status == "done" && runtime.get("library", &job.id).ok().flatten().is_none() {

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   updateNotice,
   updateOff,
+  updateOffered,
   updateProgress,
   updateTakesOver,
   updateWorking,
@@ -34,6 +35,17 @@ test("a version found in the background is announced, one about to install is no
   assert.equal(updateNotice({ ...found, step: "install" }), null);
   // A check the person asked for answers on the Updates page.
   assert.equal(updateNotice({ ...found, background: false, step: "offer" }), null);
+});
+
+test("a phone speaks up about a fetched update only when it needs the person", () => {
+  const ready = { state: "ready", message: "", version: "1.0.1", background: true };
+  assert.equal(updateNotice({ ...ready, step: "offer" }), "MoviBox 1.0.1 is ready to install.");
+  // Android installs this one by itself once the phone is not in use.
+  assert.equal(updateNotice({ ...ready, step: "install" }), null);
+  assert.equal(updateNotice({ ...ready, background: false, step: "offer" }), null);
+  assert.equal(updateOffered(ready), true);
+  assert.equal(updateOffered({ state: "available", message: "" }), true);
+  assert.equal(updateOffered({ state: "downloading", message: "" }), false);
 });
 
 test("a failed install is only mentioned when MoviBox started it", () => {

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.media.MediaScannerConnection
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -40,6 +41,15 @@ class TransferArgs {
 @InvokeArg
 class BarsArgs {
   var light: Boolean = false
+}
+
+@InvokeArg
+class StageArgs {
+  lateinit var path: String
+  lateinit var version: String
+  lateinit var note: String
+  lateinit var text: String
+  var unattended: Boolean = false
 }
 
 /**
@@ -182,6 +192,62 @@ class DevicePlugin(private val activity: Activity) : Plugin(activity) {
   fun leave(invoke: Invoke) {
     activity.moveTaskToBack(true)
     invoke.resolve()
+  }
+
+  /**
+   * What this phone allows an update: whether data on the network in use is counted, which is
+   * when an update waits for Wi-Fi, whether this version of Android installs without a tap, and
+   * whether the person has let it.
+   */
+  @Command
+  fun updateWays(invoke: Invoke) {
+    val network = activity.getSystemService(ConnectivityManager::class.java)
+    invoke.resolve(
+      JSObject()
+        .put("metered", network.isActiveNetworkMetered)
+        .put("unattended", Updater.unattended)
+        .put("allowed", Updater.allowed(activity))
+    )
+  }
+
+  /** Opens Android's "Install unknown apps" switch for MoviBox. */
+  @Command
+  fun updateAllow(invoke: Invoke) {
+    try {
+      activity.startActivity(Updater.allowance(activity))
+      invoke.resolve()
+    } catch (missing: ActivityNotFoundException) {
+      invoke.reject("Could not open Android's settings for installing apps")
+    }
+  }
+
+  /** Leaves a package that the native code has checked with [Updater]. */
+  @Command
+  fun updateStage(invoke: Invoke) {
+    val args = invoke.parseArgs(StageArgs::class.java)
+    invoke.resolve(JSObject().put("waiting", Updater.stage(activity.applicationContext, args)))
+  }
+
+  @Command
+  fun updateClear(invoke: Invoke) {
+    Updater.clear(activity.applicationContext)
+    invoke.resolve()
+  }
+
+  /** Gives the package to Android now. Copying it takes a moment, so not on the screen's thread. */
+  @Command
+  fun updateInstall(invoke: Invoke) {
+    Thread {
+        val refusal = Updater.install(activity.applicationContext, activity)
+        if (refusal == null) invoke.resolve() else invoke.reject(refusal)
+      }
+      .start()
+  }
+
+  @Command
+  fun updateResult(invoke: Invoke) {
+    val (failure, cancelled) = Updater.refusal(activity.applicationContext)
+    invoke.resolve(JSObject().put("failure", failure).put("cancelled", cancelled))
   }
 
   /** Starts or stops the service that keeps MoviBox running while it downloads. */

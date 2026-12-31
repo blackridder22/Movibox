@@ -1,12 +1,18 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, RefreshCw } from "./icons";
 import { backend, native } from "./backend";
-import { handheld, worded } from "./device";
+import { worded } from "./device";
 import { preference, useSlice } from "./store";
 import { Presence } from "./motion";
 import { Banner, Button, Modal, SettingRow, Toggle } from "./ui";
 import { useUpdateStatus } from "./update-live";
-import { updateOff, updateProgress, updateWorking, type UpdateStatus } from "./update-status";
+import {
+  updateOff,
+  updateOffered,
+  updateProgress,
+  updateWorking,
+  type UpdateStatus,
+} from "./update-status";
 
 export function UpdateSettings() {
   const preferences = useSlice("preferences");
@@ -24,61 +30,82 @@ export function UpdateSettings() {
       setBusy(false);
     }
   };
+  // The switch is in Android's settings, so the answer is read again once MoviBox is back on
+  // screen.
+  const asksLeave = status.permission === true;
+  useEffect(() => {
+    if (!asksLeave) return;
+    const back = () => {
+      if (document.hidden) return;
+      void backend<UpdateStatus>("updates.check")
+        .then(setStatus)
+        .catch(() => {});
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [asksLeave, setStatus]);
   const working = busy || updateWorking(status);
   const off = !native || updateOff(status);
   const checksItself = preferences.autoCheckUpdates !== false;
   const progress = updateProgress(status);
   return (
     <>
-      {!handheld && (
-        <>
-          <SettingRow
-            title="App updates"
-            description="Signed updates are checked before installation."
-          >
-            <Button
-              disabled={off || working || status.state === "loading"}
-              onClick={() => void check()}
-            >
-              <RefreshCw size={15} />
-              {status.state === "checking" ? "Checking…" : "Check for updates"}
-            </Button>
-          </SettingRow>
-          <SettingRow
-            title="Check automatically"
-            description="Check when MoviBox starts and once a day."
-          >
-            <Toggle
-              label="Check automatically for updates"
-              checked={checksItself}
-              disabled={off}
-              onChange={(enabled) => preference("autoCheckUpdates", enabled)}
-            />
-          </SettingRow>
-          <SettingRow
-            title="Install automatically"
-            description="A new version found when MoviBox starts is installed right then, which restarts MoviBox once. Downloads and monitors carry on afterwards. Turn this off to be asked first."
-          >
-            <Toggle
-              label="Install updates automatically"
-              checked={checksItself && preferences.autoInstallUpdates !== false}
-              disabled={off || !checksItself}
-              onChange={(enabled) => preference("autoInstallUpdates", enabled)}
-            />
-          </SettingRow>
-        </>
-      )}
+      <SettingRow title="App updates" description="Signed updates are checked before installation.">
+        <Button
+          disabled={off || working || status.state === "loading"}
+          onClick={() => void check()}
+        >
+          <RefreshCw size={15} />
+          {status.state === "checking" ? "Checking…" : "Check for updates"}
+        </Button>
+      </SettingRow>
+      <SettingRow
+        title="Check automatically"
+        description="Check when MoviBox starts and once a day."
+      >
+        <Toggle
+          label="Check automatically for updates"
+          checked={checksItself}
+          disabled={off}
+          onChange={(enabled) => preference("autoCheckUpdates", enabled)}
+        />
+      </SettingRow>
+      <SettingRow
+        title="Install automatically"
+        description={worded(
+          "A new version found when MoviBox starts is installed right then, which restarts MoviBox once. Downloads and monitors carry on afterwards. Turn this off to be asked first.",
+          "A new version is downloaded on Wi-Fi and installed while the phone is not in use and nothing is downloading. Turn this off to be asked first.",
+        )}
+      >
+        <Toggle
+          label="Install updates automatically"
+          checked={checksItself && preferences.autoInstallUpdates !== false}
+          disabled={off || !checksItself}
+          onChange={(enabled) => preference("autoInstallUpdates", enabled)}
+        />
+      </SettingRow>
       <Banner
         title={
-          status.state === "available"
-            ? `Version ${status.version} is available`
-            : worded("Update status", "How MoviBox is updated")
+          status.state === "ready"
+            ? `Version ${status.version} is ready to install`
+            : status.state === "available"
+              ? `Version ${status.version} is available`
+              : "Update status"
         }
       >
         <span role="status">{status.message}</span>
         {progress != null ? <p>{progress}% downloaded</p> : null}
       </Banner>
-      {status.state === "available" && (
+      {status.permission && (
+        <Button
+          onClick={() =>
+            void backend("updates.allow").catch((cause: Error) => setError(cause.message))
+          }
+        >
+          Allow in Android’s settings
+        </Button>
+      )}
+      {updateOffered(status) && (
         <Button variant="primary" onClick={() => setConfirm(true)}>
           <Download size={15} />
           Review update
@@ -94,7 +121,10 @@ export function UpdateSettings() {
           <Modal
             size="form"
             title={`Install MoviBox ${status.version}?`}
-            description="MoviBox saves a recovery backup, checks the update's signature, installs it and restarts. Downloads and monitors carry on after the restart."
+            description={worded(
+              "MoviBox saves a recovery backup, checks the update's signature, installs it and restarts. Downloads and monitors carry on after the restart.",
+              "MoviBox checks the update's signature and hands it to Android. MoviBox closes while Android installs it: open it again afterwards. Your library and settings stay, and downloads carry on once MoviBox is open.",
+            )}
             onClose={() => {
               if (!working) setConfirm(false);
             }}
@@ -114,14 +144,14 @@ export function UpdateSettings() {
                       .finally(() => setBusy(false));
                   }}
                 >
-                  {working ? "Installing…" : "Install and restart"}
+                  {working ? "Installing…" : worded("Install and restart", "Install now")}
                 </Button>
               </>
             }
           >
             {status.notes && <p className="update-release-notes">{status.notes}</p>}
             <p role="status">{status.message}</p>
-            {error && (
+            {error && error !== status.message && (
               <p role="alert" className="form-error">
                 {error}
               </p>

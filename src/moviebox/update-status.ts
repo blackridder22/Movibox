@@ -6,10 +6,15 @@ export type UpdateStatus = {
   notes?: string;
   received?: number;
   total?: number;
-  /** What MoviBox does with the version it found: install it now, at the next start, or ask. */
+  /**
+   * What MoviBox does with the version it found: install it without asking, at the next start,
+   * or ask. A phone that installs without asking waits until it is not in use.
+   */
   step?: "install" | "announce" | "offer";
   /** MoviBox made this check by itself. */
   background?: boolean;
+  /** Android would install this version by itself, and waits for a switch in its settings. */
+  permission?: boolean;
   /** MoviBox started this install by itself. */
   automatic?: boolean;
   /** The version this start of MoviBox arrived at through an update. */
@@ -18,6 +23,13 @@ export type UpdateStatus = {
 
 export const updateWorking = (status: UpdateStatus) =>
   ["checking", "downloading", "installing"].includes(status.state);
+
+/**
+ * A newer version can be installed from here. On a phone it may already be downloaded and
+ * checked, which the status calls "ready".
+ */
+export const updateOffered = (status: UpdateStatus) =>
+  ["available", "ready"].includes(status.state);
 
 /** No update can be checked for in this build or package. */
 export const updateOff = (status: UpdateStatus) =>
@@ -41,6 +53,10 @@ export function updateNotice(status: UpdateStatus): string | null {
     return status.step === "announce"
       ? `MoviBox ${status.version} is available. It installs the next time MoviBox starts.`
       : `MoviBox ${status.version} is available.`;
+  }
+  // A phone that installs by itself says nothing until the new version is in.
+  if (status.state === "ready" && status.background && status.step === "offer") {
+    return `MoviBox ${status.version} is ready to install.`;
   }
   if (status.state === "error" && status.automatic) {
     return `MoviBox could not update itself. ${status.message}`;

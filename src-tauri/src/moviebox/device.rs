@@ -334,6 +334,73 @@ pub(crate) fn notify(title: &str, body: &str) -> Result<(), String> {
         .map_err(|_| "Android refused the notification.".to_string())
 }
 
+/// What this phone allows an update.
+#[derive(Deserialize)]
+pub(crate) struct UpdateWays {
+    /// Data on the network in use is counted or paid for.
+    pub(crate) metered: bool,
+    /// This version of Android installs an app's own update without a tap.
+    pub(crate) unattended: bool,
+    /// The person has turned on Android's "Install unknown apps" switch for MoviBox, without
+    /// which Android asks before every update.
+    pub(crate) allowed: bool,
+}
+
+pub(crate) fn update_ways() -> Result<UpdateWays, String> {
+    ask("updateWays", json!({}))
+}
+
+/// Opens that switch in Android's settings.
+pub(crate) fn open_update_settings() -> Result<(), String> {
+    ask::<Value>("updateAllow", json!({})).map(|_| ())
+}
+
+#[derive(Deserialize)]
+struct Staged {
+    waiting: bool,
+}
+
+/// Leaves a package with Android: MoviBox has checked its signature, Android installs it.
+/// `note` and `text` are the note Android writes the moment it starts to install. With
+/// `unattended`, Android installs the package by itself once the phone is not in use; the
+/// answer says whether it will, which `UpdateWays` explains when it will not.
+pub(crate) fn stage_update(
+    package: &Path,
+    version: &str,
+    note: &Path,
+    text: &str,
+    unattended: bool,
+) -> Result<bool, String> {
+    ask::<Staged>(
+        "updateStage",
+        json!({"path": package, "version": version, "note": note, "text": text, "unattended": unattended}),
+    )
+    .map(|staged| staged.waiting)
+}
+
+/// Takes back the package left with Android.
+pub(crate) fn clear_update() {
+    let _ = ask::<Value>("updateClear", json!({}));
+}
+
+/// Has Android install the package left with it, now. It answers once it holds the package; an
+/// install that succeeds ends MoviBox.
+pub(crate) fn install_update() -> Result<(), String> {
+    ask::<Value>("updateInstall", json!({})).map(|_| ())
+}
+
+/// Why Android did not install the package, read once.
+#[derive(Deserialize)]
+pub(crate) struct UpdateRefusal {
+    pub(crate) failure: Option<String>,
+    /// The person said no to Android's question.
+    pub(crate) cancelled: bool,
+}
+
+pub(crate) fn update_refusal() -> Result<UpdateRefusal, String> {
+    ask("updateResult", json!({}))
+}
+
 /// The interface reports its theme under this name on every system. A phone has no Dock icon
 /// to recolour; there the icons in the status bar follow the theme.
 #[tauri::command]

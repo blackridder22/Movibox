@@ -88,6 +88,12 @@ reqwest = { version = "0.12", default-features = false, features = [
   "gzip",
 ] }
 
+# A phone fetches its update package itself and checks the release's signature on it. On a
+# computer Tauri's updater does both.
+[target.'cfg(target_os = "android")'.dependencies]
+minisign-verify = "0.2"
+base64 = "0.22"
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [
   "Win32_Foundation",
@@ -126,3 +132,6 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
+# The phone's feed and signature check are tested on any system.
+minisign-verify = "0.2"
+base64 = "0.22"

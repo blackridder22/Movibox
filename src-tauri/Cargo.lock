@@ -3331,6 +3331,7 @@ name = "movibox"
 version = "1.0.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
  "chrono-tz",
  "croner",
@@ -3345,6 +3346,7 @@ dependencies = [
  "keyring",
  "libc",
  "librqbit",
+ "minisign-verify",
  "notify-rust",
  "objc2",
  "objc2-app-kit",

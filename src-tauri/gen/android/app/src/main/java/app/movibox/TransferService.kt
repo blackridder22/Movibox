@@ -23,6 +23,7 @@ class TransferService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    running = true
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       getSystemService(NotificationManager::class.java)
         .createNotificationChannel(
@@ -64,6 +65,7 @@ class TransferService : Service() {
   }
 
   override fun onDestroy() {
+    running = false
     awake?.let { if (it.isHeld) it.release() }
     awake = null
     super.onDestroy()
@@ -71,6 +73,9 @@ class TransferService : Service() {
 
   companion object {
     const val TEXT = "text"
+
+    /** Something is downloading. An update waits for that to end. */
+    @Volatile var running = false
     private const val CHANNEL = "transfers"
     private const val NOTICE = 4201
     private const val LONGEST = 6 * 60 * 60 * 1000L

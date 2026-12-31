@@ -2,14 +2,26 @@
 //!
 //! This file holds what every system shares: where the feed is, what MoviBox does with a newer
 //! version it has found, and how it remembers an install it started. `desktop.rs` fetches and
-//! installs the update on a computer.
+//! installs the update on a computer, through Tauri's updater. `android.rs` fetches the package
+//! on a phone and hands it to Android; `package.rs` reads the phone's feed and checks the package.
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(desktop)]
 mod desktop;
+#[cfg(any(target_os = "android", test))]
+mod package;
 
+#[cfg(target_os = "android")]
+pub(crate) use android::{start, Updates};
+#[cfg(desktop)]
 pub(crate) use desktop::{start, Updates};
 
 use crate::moviebox::Runtime;
 use serde_json::{json, Value};
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
@@ -36,18 +48,22 @@ fn configuration(endpoint: &str, key: &str) -> Result<url::Url, String> {
     Ok(url)
 }
 
+/// A phone reads a feed of its own: its package is built and published apart from the desktop
+/// files. Both are signed with the same update key.
+#[cfg(target_os = "android")]
+const ENDPOINT: Option<&str> = option_env!("MOVIBOX_ANDROID_UPDATE_ENDPOINT");
+#[cfg(not(target_os = "android"))]
+const ENDPOINT: Option<&str> = option_env!("MOVIBOX_UPDATE_ENDPOINT");
+
 fn release_config() -> Result<(url::Url, &'static str), String> {
     let key = option_env!("MOVIBOX_UPDATE_PUBLIC_KEY").unwrap_or("");
-    Ok((
-        configuration(option_env!("MOVIBOX_UPDATE_ENDPOINT").unwrap_or(""), key)?,
-        key,
-    ))
+    Ok((configuration(ENDPOINT.unwrap_or(""), key)?, key))
 }
 
 /// What MoviBox does with a newer version it has found.
 #[derive(Debug, PartialEq)]
 enum Step {
-    /// Install it now, without asking.
+    /// Install it without asking: now on a computer, once the phone is not in use on a phone.
     Install,
     /// Say that it installs the next time MoviBox starts.
     Announce,
@@ -68,7 +84,8 @@ impl Step {
 
 /// MoviBox installs by itself only while it starts, when a restart interrupts nobody. A version
 /// it already tried and did not arrive at is left to the user, so a failing install cannot
-/// restart MoviBox over and over.
+/// restart MoviBox over and over. A phone waits for a quiet moment whenever it finds the
+/// version, so there every check counts as starting.
 fn step(automatic: bool, starting: bool, gave_up: Option<&str>, version: &str) -> Step {
     if !automatic || gave_up == Some(version) {
         Step::Offer
@@ -101,27 +118,31 @@ fn outcome(attempted: Option<&str>, current: &str) -> Outcome {
     }
 }
 
-const ATTEMPT: &str = "update-attempt.json";
+/// Where the note about an install sits. A phone hands this place and the note's text to
+/// Android, which writes it at the moment it installs.
+fn attempt_file(folder: &Path) -> PathBuf {
+    folder.join("update-attempt.json")
+}
+
+fn attempt_note(version: &str) -> String {
+    json!({"version": version, "from": CURRENT}).to_string()
+}
 
 /// The version MoviBox was about to install when it last wrote this note.
 fn attempted(folder: &Path) -> Option<String> {
-    let note: Value = serde_json::from_slice(&std::fs::read(folder.join(ATTEMPT)).ok()?).ok()?;
+    let note: Value = serde_json::from_slice(&std::fs::read(attempt_file(folder)).ok()?).ok()?;
     note["version"].as_str().map(str::to_owned)
 }
 
+#[cfg(desktop)]
 fn note_attempt(folder: &Path, version: &str) -> Result<(), String> {
     std::fs::create_dir_all(folder)
-        .and_then(|_| {
-            std::fs::write(
-                folder.join(ATTEMPT),
-                json!({"version": version, "from": CURRENT}).to_string(),
-            )
-        })
+        .and_then(|_| std::fs::write(attempt_file(folder), attempt_note(version)))
         .map_err(|_| "Could not prepare the update. Nothing was installed.".into())
 }
 
 fn forget_attempt(folder: &Path) {
-    let _ = std::fs::remove_file(folder.join(ATTEMPT));
+    let _ = std::fs::remove_file(attempt_file(folder));
 }
 
 /// Reads how the last install that MoviBox started has ended. The note is kept only while it
@@ -134,11 +155,12 @@ fn recall(folder: &Path, current: &str) -> Outcome {
     ended
 }
 
-/// Whether MoviBox may install a newer version without asking.
+/// Whether MoviBox may install a newer version without asking. The setting counts only while
+/// MoviBox also checks by itself, which is how Settings shows it.
 fn automatic(runtime: &Runtime) -> bool {
-    runtime
-        .prefs()
-        .is_ok_and(|prefs| prefs["autoInstallUpdates"] != false)
+    runtime.prefs().is_ok_and(|prefs| {
+        prefs["autoCheckUpdates"] != false && prefs["autoInstallUpdates"] != false
+    })
 }
 
 /// A restart ends a monitor's check halfway and the check runs again afterwards. No new check
