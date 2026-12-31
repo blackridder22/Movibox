@@ -36,8 +36,9 @@ This is a technical and drafting review, not a legal opinion. The applicability 
 
 - Settings has dedicated Privacy & legal and Updates sections. Relative document links open the other bundled document without leaving the app.
 - The updater checks at launch and daily when automatic checking is enabled. The maintainer first selected automatic checks with confirmation before installation, and on 2026-12-30 asked for automatic installation: it is on by default, happens while the app starts, and can be turned off in Settings › Updates.
-- The update key still has to be created before the first signed release (`scripts/release-keys.sh`); the feed address defaults to the repository's published releases. Nothing enables an unsigned fallback.
-- Browser preview verification covered all four documents, internal links, scrolling at a smaller window size, Escape dismissal, focus restoration, and the Updates preview state. Native update delivery and installation have not been tested.
+- On Android the same request covers the phone app: it downloads a new version on an unmetered network and lets Android install it while the phone is idle. This needs the Android permissions to request and perform package installs, and the person's own "Install unknown apps" switch; the privacy notice describes both. Google Play does not accept an app that updates itself this way.
+- The update key and the Android signing key still have to be created before the first signed release (`scripts/release-keys.sh`); the feed addresses default to the repository's published releases. Nothing enables an unsigned fallback.
+- Browser preview verification covered all four documents, internal links, scrolling at a smaller window size, Escape dismissal, focus restoration, and the Updates preview state. Update delivery and installation were rehearsed with debug builds against a local feed, on macOS and on an Android emulator; a published release has not been tested.
 
 ## Sources reviewed
 

@@ -29,6 +29,8 @@ Downloaded videos and subtitles are written to MoviBox's own storage on the phon
 
 When you press Play, MoviBox hands that one file to the video player app you choose and lets it read that file. While a download is running, Android shows a permanent MoviBox notification, which is what allows the download to continue while the app is out of sight. Android asks your permission before MoviBox shows any notification. A backup or subtitle file you pick with Android's file picker is copied into MoviBox's cache while it is read and removed afterwards.
 
+MoviBox on a phone is not installed from an app store, so it fetches its own updates as described under "Diagnostics and updates" below. A new version is downloaded by itself only on a network that Android does not count as metered, is checked against the release's signature, and is then handed to Android to install. Android lets an app do that only after you turn on "Install unknown apps" for MoviBox in Android's settings. MoviBox uses that permission only for its own updates, and you can withdraw it there at any time. After an update, Android may show a MoviBox notification saying which version was installed.
+
 ## Connections to other services
 
 The app contacts services needed for the features you use. These can include Cinemeta and other Stremio-compatible add-ons; TorBox and Real-Debrid; TMDB; OpenSubtitles; Trakt; a Plex or Jellyfin server you connect; configured indexers or local services; and hosts serving metadata, images, subtitles, or downloads.
