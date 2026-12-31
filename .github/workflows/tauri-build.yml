@@ -143,6 +143,16 @@ jobs:
           version=$(node -p "require('./package.json').version")
           echo "VERSION=$version" >> "$GITHUB_ENV"
           node scripts/release.mjs collect "$version" "https://github.com/$GH_REPO/releases/download/v$version/" builds release
+      - name: Keep the other system's update feed
+        run: |
+          # Every installed app reads its feed from the newest release. A release that brings only
+          # the desktop files, or only the phone package, carries the other feed over from the
+          # release before it, so those apps keep finding their newest version.
+          for feed in latest.json android.json; do
+            if [ -f "release/$feed" ]; then continue; fi
+            if gh release view "v$VERSION" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$feed"; then continue; fi
+            gh release download --pattern "$feed" --dir release 2>/dev/null || echo "No earlier $feed to keep."
+          done
       - name: Prepare the draft release
         run: |
           tag="v$VERSION"

@@ -40,6 +40,8 @@ No production keys are invented by the app. Local builds clearly show that no fe
 3. When it finishes, a draft release `vX.Y.Z` holds the installers, the updater files with their signatures, `latest.json` and `SHA256SUMS`. Running the workflow again for the same version replaces the files of the draft. It refuses to touch a release that is already published.
 4. Publish the draft. From then on installed apps find the version at their next check.
 
+Phones read a feed of their own, `android.json`, from the same newest release. A release that brings only the desktop files carries the phone feed over from the release before it, and the other way round, so neither kind of app loses sight of its newest version.
+
 The first release that can update itself is the first one built this way: older installs have no feed and are updated by hand one last time.
 
 A debug build can rehearse the whole path before a release exists: built with `MOVIBOX_UPDATE_ENDPOINT=http://127.0.0.1:PORT/latest.json`, it reads the feed from the computer it runs on. A release build accepts nothing but HTTPS.
