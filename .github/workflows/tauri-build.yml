@@ -3,6 +3,13 @@ name: MoviBox installers
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: "What to build: the phone package or the desktop installers"
+        type: choice
+        options:
+          - android
+          - desktop
+        default: android
       signed:
         description: "Sign the update files and prepare a draft release (needs the update key)"
         type: boolean
@@ -18,6 +25,7 @@ permissions:
 jobs:
   build:
     name: ${{ matrix.platform }}
+    if: inputs.target == 'desktop'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -116,12 +124,100 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The phone package. Signed, it carries two signatures: Android's, made with the release keystore,
+  # without which a phone refuses to replace the installed app, and the update key's, which the
+  # installed app checks before it hands a download to Android.
+  android:
+    name: android-aarch64
+    if: inputs.target == 'android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      npm_config_manage_package_manager_versions: "false"
+      NDK_VERSION: 28.2.13676358
+      # Installed apps read the feed of the newest published release, unless another address is set.
+      MOVIBOX_ANDROID_UPDATE_ENDPOINT: ${{ inputs.signed && (vars.MOVIBOX_ANDROID_UPDATE_ENDPOINT || format('https://github.com/{0}/releases/latest/download/android.json', github.repository)) || '' }}
+      MOVIBOX_UPDATE_PUBLIC_KEY: ${{ inputs.signed && vars.MOVIBOX_UPDATE_PUBLIC_KEY || '' }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - name: Android build tools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libgtk-3-dev patchelf xdg-utils
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run setup:fonts
+      - run: pnpm run typecheck
+      - run: pnpm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - name: Release preflight
+        run: node scripts/release.mjs config local
+      - name: Use the release keys
+        if: inputs.signed
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS || 'movibox' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          for name in MOVIBOX_UPDATE_PUBLIC_KEY TAURI_SIGNING_PRIVATE_KEY ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not saved in the repository's settings. scripts/release-keys.sh sets it up."
+              exit 1
+            fi
+          done
+          echo "$ANDROID_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/movibox-release.jks"
+          # A properties file reads a backslash as the start of an escape.
+          printf 'keyAlias=%s\npassword=%s\nstoreFile=%s\n' "$ANDROID_KEY_ALIAS" "${ANDROID_KEYSTORE_PASSWORD//\\/\\\\}" "$RUNNER_TEMP/movibox-release.jks" > src-tauri/gen/android/keystore.properties
+      - name: Build the package
+        run: pnpm tauri android build --apk --target aarch64 --ci
+      - name: Sign the package for the updater
+        if: inputs.signed
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          package=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "$package"
+          pnpm tauri signer sign "$package"
+          rm -f src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/movibox-release.jks"
+      - name: Upload the package and its signature
+        uses: actions/upload-artifact@v7
+        with:
+          name: movibox-android-aarch64-${{ inputs.signed && 'signed' || 'local' }}
+          path: |
+            src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+            src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk.sig
+          if-no-files-found: error
+          retention-days: 14
+
   # Puts the signed files and the update feed into a draft release. Installed apps see nothing
   # until that release is published, which stays a person's decision.
   release:
     name: Draft release
-    needs: build
-    if: inputs.signed
+    needs: [build, android]
+    # One of the two build jobs is left out, by the choice of what to build.
+    if: ${{ !cancelled() && inputs.signed && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
