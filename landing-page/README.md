@@ -1,6 +1,6 @@
 # MoviBox landing page
 
-Plain HTML, CSS, and JavaScript. All fonts, icons, artwork, and preview images are local. No framework, analytics, form service, or build step is required to serve the page.
+Plain HTML, CSS, and JavaScript. All fonts, icons, screenshots, and the animation library are local. No framework, analytics, form service, or build step is required to serve the page.
 
 ## Preview
 
@@ -18,29 +18,43 @@ For a single HTML file that also opens directly from disk:
 node landing-page/export.mjs
 ```
 
-Output: `release-output/movibox-landing/MoviBox.html`. It embeds styles, JavaScript, fonts, icons, and images. Edit the source files here, then export again.
+Output: `release-output/movibox-landing/MoviBox.html`. It embeds styles, scripts, fonts, icons, and images. Edit the source files here, then export again.
 
 ## Content and design
 
-- Product: MoviBox, the download-only desktop app. No playback or included-content promise.
-- Audience: film and TV collectors using Stremio-compatible sources and debrid services.
-- Value proposition: less manual searching and queue management, with ordinary local files and your preferred player.
-- Conversion: free download, accurate requirements, explicit platform and architecture choices. No invented prices, testimonials, counters, or scarcity.
-- Money-strategy: Value Equation applied to the outcome, lower setup effort, concrete workflow proof, and a direct CTA.
-- Taste skill: `design-taste-frontend` from `Leonxlnx/taste-skill`, installed in `/private/tmp/movibox-taste-skill`. DESIGN_VARIANCE 7, MOTION_INTENSITY 4, VISUAL_DENSITY 3. Native CSS with an asymmetric hero, generous spacing, one coral accent, and short entrance transitions.
-- Theme: follows the system by default; the manual toggle persists where local storage is available. All sections use the same theme. Containers use 14px corners, artwork 10px, controls 8px, inset controls 6px. Page layers: content, hero composition, navigation 20, skip link 30.
+- Product: MoviBox 1.0 for macOS, Windows, Linux, and Android. It searches the sources a person adds, prepares the release on their debrid account, and saves the file. No playback and no included-content promise.
+- Look: the page uses the app's own Studio design, so the website and the app read as one product: the same near-black background, panes, keycap buttons, pills, floating dock, lime accent (`#d2f34c`), and the Geist and Geist Mono typefaces. The page is dark only, like the app.
+- Design source: the Sheet design “MoviBox · Website”, with one desktop frame (1440) and one phone frame (390).
+- Sections, in order: hero with the three app panes, “How it works” in three steps, the Deadeye sorting demo, features, a sideways tour of the screens, Android, downloads, questions, footer.
+- Conversion: free download, the right file offered for the visitor's system, every other file one click away, and the first-install warning explained beside the button. No invented prices, testimonials, counters, or scarcity.
+- The claims are grounded in this repository's source. The text does not name or link any add-on or indexer: sources stay the visitor's own choice.
 
-Copy structure was informed by the feature clarity and installation focus of [Prowlarr](https://prowlarr.com/), [Sonarr](https://sonarr.tv/), and [Radarr](https://radarr.video/). The text is original and the claims are grounded in this repository's README and source-selection implementation.
+## Motion
+
+Animation uses [GSAP](https://gsap.com) 3.15.1 with its ScrollTrigger plugin, both served from `assets/`.
+
+- Hero: the headline rises in, the three panes follow the pointer slightly and slide together into one window while scrolling.
+- How it works: on a window at least 960 by 700 the section pins and the screenshot moves through the three steps; smaller windows show the steps and the screenshot in the normal flow.
+- Deadeye demo: choosing a title replays sample results arriving, being checked, and being sorted. The rows are sample text written for this page, not live results.
+- Tour: pinned and moved sideways by scrolling on a large window; an ordinary swipeable row elsewhere.
+- Dock: tracks the section in view; its links glide to the section.
+- `prefers-reduced-motion: reduce` turns all of this off: nothing is pinned, nothing is hidden, and the demo swaps its rows at once.
+- If the scripts fail to load, the page stays as written with every part visible.
+
+Layout breakpoints: below 1180 the dock moves from the top bar to the bottom of the window; below 960 the two-column sections stack; below 700 the phone layout applies.
 
 ## Assets and links
 
-- Download URLs are the actual public assets for [MoviBox 1.0.0](https://github.com/blackridder22/Movibox/releases/tag/v1.0.0), read back from the GitHub API on December 31, 2026. No installer is bundled with the page.
+- Download URLs are the actual public assets for [MoviBox 1.0.0](https://github.com/blackridder22/Movibox/releases/tag/v1.0.0). No installer is bundled with the page.
 - Update the version and installer filenames in both `index.html` and `script.js` for a later release.
-- Preview images are existing browser captures from `design/movie-box-v1/implementation/`. They contain demonstration data and the earlier “Movie Box” wordmark. The caption explicitly identifies sample data. They are not evidence of a live provider session.
-- Movie and series artwork comes from the existing `public/moviebox/` assets. Titles are illustrative, not an included catalog or content offer. Original artwork remains owned by its rights holders.
-- The MoviBox mark comes from `src/assets/brand/movibox-mark-ui.png`.
+- Screenshots (`app-*.webp`, `pane-*.webp`, `phone-*.webp`) are captures of MoviBox 1.0.0 running on its built-in sample data. They show no account, library, or provider session of a real person, and the page says so.
+- Film and series artwork inside the screenshots belongs to its rights holders. Titles are illustrative, not an included catalog or content offer.
+- The MoviBox mark (`movibox-mask.png`, `favicon.png`) is drawn from the app's vector mark, `public/brand/movibox.svg` on the app branch.
+- `og.png` is the 1200 by 630 picture shown when the address is shared.
 - Icons are exported from the project's existing Lucide React dependency, under ISC; see `assets/lucide-LICENSE.txt`.
-- Manrope is self-hosted and subset to Latin plus general punctuation, under the SIL Open Font License; see `assets/manrope-OFL.txt`.
+- Geist and Geist Mono are self-hosted under the SIL Open Font License; see `assets/geist-OFL.txt` and `assets/geist-mono-OFL.txt`.
+- `gsap.min.js` and `ScrollTrigger.min.js` are unmodified copies from the npm package `gsap@3.15.1`, used under GreenSock's standard license; see `assets/gsap-LICENSE.txt`.
+  The repository's commit hook formats every staged `.js` file, these two included, which would rewrite them. They were committed with the hook skipped (`git commit --no-verify`) so they stay byte-for-byte the published files; do the same when replacing them, after running `vp fmt` on the other changed files by hand.
 
 ## Publishing
 
@@ -52,4 +66,6 @@ The canonical and Open Graph URLs in `index.html` point to this Pages address. U
 
 ## Verification
 
-Local QA reports and screenshots are kept in the gitignored `qa/` directory. The initial mobile Lighthouse audit scored 98 for performance and 100 for accessibility, best practices, and SEO. Browser verification covers this landing page only; it does not test media acquisition or installer execution.
+Checked in headless Chrome at 390, 700, 820, 960, 1100, 1180, and 1440 wide: no console errors, no failed requests, and no sideways overflow; the pinned sections, the demo, the dock, the questions, and in-page links behave as described above, with reduced motion on and off and with the animation library blocked. The download button was checked against Windows, Linux (Intel and ARM), macOS, Android, and iPhone browser identities, and every download link answers. Browser verification covers this landing page only; it does not test media acquisition or installer execution.
+
+Local QA output belongs in the gitignored `qa/` directory.

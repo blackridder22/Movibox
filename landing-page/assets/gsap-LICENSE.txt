@@ -1,0 +1,7 @@
+GSAP 3.15.1 (gsap.min.js and ScrollTrigger.min.js)
+https://gsap.com
+
+Copyright 2026, GreenSock. All rights reserved.
+Subject to the terms at https://gsap.com/standard-license.
+
+Both files are unmodified copies from the npm package gsap@3.15.1.
